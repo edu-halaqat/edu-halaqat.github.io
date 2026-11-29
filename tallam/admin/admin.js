@@ -55,6 +55,7 @@
   const saveApplication = document.getElementById("saveApplication");
   const selectAllApplications = document.getElementById("selectAllApplications");
   const exportSelectedExcel = document.getElementById("exportSelectedExcel");
+  const exportSelectedTeacherPages = document.getElementById("exportSelectedTeacherPages");
   const printSelectedReport = document.getElementById("printSelectedReport");
   const exportAllExcel = document.getElementById("exportAllExcel");
 
@@ -193,6 +194,7 @@
       await verifyAdminSession(session);
       showDashboard();
       await loadApplications();
+      await openReportAttachment();
       return true;
     } catch (error) {
       session = null;
@@ -466,6 +468,119 @@
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
+  const reportFields = [
+    ["identity_number", "رقم الهوية / الإقامة"], ["identity_type", "نوع الهوية"],
+    ["identity_expiry", "انتهاء الهوية"], ["nationality", "الجنسية"],
+    ["gender", "الجنس"], ["birth_place_date", "مكان وتاريخ الميلاد"],
+    ["mobile", "الجوال"], ["email", "البريد الإلكتروني"],
+    ["city", "المدينة"], ["district", "الحي"],
+    ["qualification", "المؤهل"], ["specialization", "التخصص"],
+    ["registration_type", "نوع الطلب"], ["educational_entity", "الجهة التعليمية"],
+    ["mosque", "المسجد"], ["period", "الفترة"],
+    ["circle_type", "نوع الحلقة"], ["status", "حالة الطلب"]
+  ];
+
+  function reportAttachments(app) {
+    return (Array.isArray(app.attachments) ? app.attachments : [])
+      .filter((item) => item && typeof item === "object");
+  }
+
+  function renderTeacherPage(app, adminUrl) {
+    const fields = reportFields.map(([key, label]) => {
+      const value = key === "mobile"
+        ? String(app.mobile || "").replace(/^5[0-9]{8}$/, "0$&")
+        : exportValue(app, key);
+      return `<div><dt>${label}</dt><dd><bdi>${escapeHtml(value || "—")}</bdi></dd></div>`;
+    }).join("");
+    const links = reportAttachments(app).map((attachment, index) => {
+      const url = new URL(adminUrl);
+      url.searchParams.set("reportRequest", app.id);
+      url.searchParams.set("reportAttachment", String(index));
+      const label = attachment.label || attachment.field || attachment.original_name || `مرفق ${index + 1}`;
+      return `<li><a href="${escapeHtml(url.href)}" target="_blank" rel="noopener">${escapeHtml(label)}</a></li>`;
+    }).join("");
+    return `<article>
+      <header><h1>${escapeHtml(app.full_name)}</h1><p><bdi>${escapeHtml(app.reference_number)}</bdi></p></header>
+      <dl>${fields}</dl>
+      <h2>المرفقات</h2>
+      ${links ? `<ul>${links}</ul>` : "<p>لا توجد مرفقات مسجلة.</p>"}
+    </article>`;
+  }
+
+  async function openReportAttachment() {
+    const pageUrl = new URL(window.location.href);
+    const id = pageUrl.searchParams.get("reportRequest");
+    const attachmentIndex = pageUrl.searchParams.get("reportAttachment");
+    if (!id || attachmentIndex === null) return;
+    pageUrl.searchParams.delete("reportRequest");
+    pageUrl.searchParams.delete("reportAttachment");
+    history.replaceState(history.state, "", pageUrl);
+    try {
+      if (!/^[0-9a-f-]{36}$/i.test(id) || !/^\d+$/.test(attachmentIndex)) throw new Error();
+      const { application } = await authorizedFetch(`${CONFIG.endpoint}?id=${encodeURIComponent(id)}`);
+      const url = new URL(reportAttachments(application)[Number(attachmentIndex)]?.signed_url);
+      if (url.origin !== new URL(CONFIG.supabaseUrl).origin) throw new Error();
+      window.location.replace(url.href);
+    } catch {
+      message(dashboardMessage, "تعذر فتح المرفق. قد يكون حُذف أو لم يعد متاحًا.");
+    }
+  }
+
+  async function exportTeacherPages() {
+    if (!selectedIds.size) {
+      message(dashboardMessage, "حدد معلمًا واحدًا على الأقل.");
+      return;
+    }
+    const report = window.open("", "_blank");
+    if (!report) {
+      message(dashboardMessage, "اسمح بفتح النوافذ المنبثقة لتصدير الصفحات.");
+      return;
+    }
+    report.opener = null;
+    report.document.documentElement.lang = "ar";
+    report.document.documentElement.dir = "rtl";
+    report.document.body.textContent = "جارٍ تجهيز صفحات المعلمين…";
+    exportSelectedTeacherPages.disabled = true;
+    try {
+      const apps = await fetchExportData("selected");
+      if (!apps.length) throw new Error("لا توجد طلبات متاحة للتصدير.");
+      const adminUrl = new URL(window.location.pathname, window.location.origin).href;
+      const pages = apps.map((app) => renderTeacherPage(app, adminUrl)).join("");
+      if (report.closed) return;
+      report.document.open();
+      report.document.write(`<!doctype html><html lang="ar" dir="rtl"><head>
+        <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>طلبات التدريس المحددة</title>
+        <style>
+          @page{size:A4;margin:12mm}
+          body{font:12pt Arial,Tahoma,sans-serif;color:#153532;margin:20px;background:#edf4f3}
+          nav,article{max-width:186mm;margin:0 auto 18px}
+          article{background:#fff;padding:12px;box-sizing:border-box}
+          header{border-bottom:2px solid #006b69}
+          h1{font-size:20pt;margin:0 0 5px} h2{font-size:13pt;margin:14px 0 6px}
+          p{margin:0 0 8px} dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0}
+          dl div{padding:5px 8px;border:1px solid #dbe7e6;overflow-wrap:anywhere}
+          dt{font-size:9pt;color:#456460} dd{margin:3px 0 0}
+          ul{columns:2;padding-inline-start:22px;margin:0} li{break-inside:avoid;margin-bottom:5px;overflow-wrap:anywhere}
+          a{color:#005e60} button{font:inherit;padding:6px 12px;margin-bottom:8px}
+          @media print{
+            body{margin:0;background:#fff}nav{display:none}
+            article{margin:0;padding:0;break-after:page}
+            article:last-child{break-after:auto}
+          }
+        </style></head><body>
+        <nav><button type="button" id="printTeacherPages">طباعة / حفظ PDF</button>
+        <p>تُفتح روابط المرفقات بعد تسجيل الدخول بحساب مخوّل.</p></nav>${pages}</body></html>`);
+      report.document.close();
+      report.document.getElementById("printTeacherPages").addEventListener("click", () => report.print());
+    } catch (error) {
+      report.close();
+      message(dashboardMessage, error?.message || "تعذر تصدير صفحات المعلمين.");
+    } finally {
+      exportSelectedTeacherPages.disabled = false;
+    }
+  }
+
   function printReport(apps) {
     const w = window.open("", "_blank");
     if (!w) throw new Error("تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.");
@@ -695,6 +810,7 @@
     renderRows();
   });
   exportSelectedExcel?.addEventListener("click", () => runExport("excel","selected"));
+  exportSelectedTeacherPages?.addEventListener("click", exportTeacherPages);
   printSelectedReport?.addEventListener("click", () => runExport("print","selected"));
   exportAllExcel?.addEventListener("click", () => runExport("excel","all"));
 
