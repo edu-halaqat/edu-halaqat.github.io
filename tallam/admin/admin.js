@@ -485,8 +485,7 @@
       .filter((item) => item && typeof item === "object");
   }
 
-  const teacherReportLetterhead = "https://tallam-phased.web.app/assets/association-letterhead.jpg";
-  const teacherReportFontBase = "https://edu-halaqat.github.io/letters/";
+  const teacherReportAssetBase = new URL("../assets/teacher-report/", window.location.href).href;
 
   function renderTeacherPage(app, adminUrl) {
     const fields = reportFields.map(([key, label]) => {
@@ -503,7 +502,7 @@
       return `<li><a href="${escapeHtml(url.href)}" target="_blank" rel="noopener">${escapeHtml(label)}</a></li>`;
     }).join("");
     return `<article>
-      <img class="letterhead" src="${teacherReportLetterhead}" alt="كليشة جمعية تعلّم">
+      <img class="letterhead" src="${teacherReportAssetBase}association-letterhead.jpg" alt="كليشة جمعية تعلّم">
       <div class="paper-content">
       <header><h1>${escapeHtml(app.full_name)}</h1><p><bdi>${escapeHtml(app.reference_number)}</bdi></p></header>
       <dl>${fields}</dl>
@@ -558,9 +557,9 @@
         <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <title>طلبات التدريس المحددة</title>
         <style>
-          @font-face{font-family:Doran;src:url("${teacherReportFontBase}Doran-Bold.ttf") format("truetype");font-weight:700}
-          @font-face{font-family:Alyamama;src:url("${teacherReportFontBase}Alyamama-Regular.ttf") format("truetype");font-weight:400}
-          @font-face{font-family:Alyamama;src:url("${teacherReportFontBase}Alyamama-Bold.ttf") format("truetype");font-weight:700}
+          @font-face{font-family:Doran;src:url("${teacherReportAssetBase}Doran-Bold.ttf") format("truetype");font-weight:700}
+          @font-face{font-family:Alyamama;src:url("${teacherReportAssetBase}Alyamama-Regular.ttf") format("truetype");font-weight:400}
+          @font-face{font-family:Alyamama;src:url("${teacherReportAssetBase}Alyamama-Bold.ttf") format("truetype");font-weight:700}
           @page{size:A4;margin:0}
           body{font:11pt/1.35 Alyamama,Tahoma,sans-serif;color:#153532;margin:16px;background:#edf4f3}
           nav,article{width:min(100%,210mm);margin:0 auto 16px}
@@ -583,22 +582,29 @@
           }
         </style></head><body>
         <nav><button type="button" id="printTeacherPages" disabled>طباعة / حفظ PDF</button>
-        <p>تُفتح روابط المرفقات بعد تسجيل الدخول بحساب مخوّل.</p></nav>${pages}</body></html>`);
+        <p>تُفتح روابط المرفقات بعد تسجيل الدخول بحساب مخوّل.</p>
+        <p id="reportAssetMessage" role="status" hidden></p></nav>${pages}</body></html>`);
       report.document.close();
       const printButton = report.document.getElementById("printTeacherPages");
       const assets = report.document.fonts;
-      await Promise.all([
+      const [letterhead, ...fonts] = await Promise.allSettled([
         report.document.querySelector(".letterhead").decode(),
         assets.load("700 20pt Doran", "طلبات التدريس"),
         assets.load("400 11pt Alyamama", "بيانات المعلم"),
         assets.load("700 11pt Alyamama", "بيانات المعلم")
       ]);
       if (report.closed) return;
+      if (letterhead.status === "rejected" || fonts.some(({ status }) => status === "rejected")) {
+        const notice = report.document.getElementById("reportAssetMessage");
+        notice.hidden = false;
+        notice.textContent = "تعذر تحميل الكليشة أو أحد الخطوط. أعد التصدير قبل حفظ النسخة الرسمية.";
+      }
       printButton.disabled = false;
       printButton.addEventListener("click", () => report.print());
     } catch (error) {
       report.close();
-      message(dashboardMessage, error?.message || "تعذر تصدير صفحات المعلمين.");
+      const detail = error instanceof TypeError ? "تعذر الاتصال بخدمة التصدير. أعد المحاولة." : error?.message;
+      message(dashboardMessage, detail || "تعذر تصدير صفحات المعلمين.");
     } finally {
       exportSelectedTeacherPages.disabled = false;
     }
