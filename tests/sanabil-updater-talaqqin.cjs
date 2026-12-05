@@ -7,7 +7,7 @@ const sw=fs.readFileSync('sanabil-offline-sw.js','utf8');
 const benchmark=fs.readFileSync('tests/sanabil-peak100-readonly.cjs','utf8');
 new vm.Script(updater);new vm.Script(live);new vm.Script(benchmark);
 assert(html.includes('sanabil-updater.js?v=20261023-revision1'),'new updater is versioned');
-assert(html.includes('sanabil-live-v12.js?v=20261107-counters1'),'fresh app asset is versioned');
+assert(html.includes('sanabil-live-v12.js?v=20261205-retry-coalesced-1'),'fresh app asset is versioned');
 assert(html.includes('sanabil-build" content="20261102-review-integrity1"'),'HTML build version updated');
 assert(live.includes("window.__SanabilLiveBuild='20261102-review-integrity1'"),'JS build version matches HTML');
 assert(sw.includes('sanabil-shell-20261030-v53-view-query'),'offline shell revision updated');

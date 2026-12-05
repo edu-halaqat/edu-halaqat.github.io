@@ -44,16 +44,42 @@ const rpcOffline=async(name,args,label,{defer=false}={})=>{
  catch(e){if(networkFailure(e))return queueOfflineRpc(name,args,label);throw e}
 };
 let offlineFlushTimer=null,offlineFlushPending=null,offlineRetryDelay=45000;
+let offlineRetryUser=null,offlineRetryInFlightUser=null;
 const scheduleOfflineSync=(delay=45000)=>{
  if(offlineFlushTimer!==null||!navigator.onLine)return;
  offlineFlushTimer=setTimeout(()=>{offlineFlushTimer=null;flushOfflineQueue().catch(()=>{})},delay+1000+Math.floor(Math.random()*9001));
 };
 const flushOfflineQueue=async({retryAttention=false}={})=>{
  if(offlineFlushTimer!==null){clearTimeout(offlineFlushTimer);offlineFlushTimer=null}
- if(!window.SanabilOffline)return;
+ const offline=window.SanabilOffline;
+ if(!offline)return;
+ if(retryAttention){
+  const requestedUser=await offline.userId().catch(()=>null);
+  if(!requestedUser)return;
+  if(offlineRetryInFlightUser!==requestedUser)offlineRetryUser=requestedUser;
+ }
  if(offlineFlushPending)return offlineFlushPending;
- // Keep server-side user locking and idempotent acknowledgements, but apply only one heavy write per transaction to avoid 8s statement timeouts.
- const pending=window.SanabilOffline.flush((name,args)=>rpcDirect(name,args),{batch:true,maxBatchSize:1,retryAttention});
+ // A deliberate retry must not be lost during automatic sync, and must
+ // never carry to a different signed-in teacher on a shared device.
+ const pending=(async()=>{
+  let failure=null;
+  do{
+   const requestedUser=offlineRetryUser;
+   offlineRetryUser=null;
+   const deliberate=!!requestedUser&&navigator.onLine&&await offline.userId().catch(()=>null)===requestedUser;
+   offlineRetryInFlightUser=deliberate?requestedUser:null;
+   if(deliberate&&offlineRetryUser===requestedUser)offlineRetryUser=null;
+   try{
+    // Apply one heavy write per transaction to avoid 8s statement timeouts.
+    await offline.flush((name,args)=>rpcDirect(name,args),{batch:true,maxBatchSize:1,retryAttention:deliberate,retryAttentionFor:deliberate?requestedUser:null});
+    failure=null;
+   }catch(error){failure=error}
+   finally{offlineRetryInFlightUser=null}
+  }while(offlineRetryUser&&navigator.onLine);
+  // A reconnect uses the ordinary automatic policy, never a stale click.
+  if(!navigator.onLine)offlineRetryUser=null;
+  if(failure)throw failure;
+ })();
  offlineFlushPending=pending;
  try{await pending}finally{if(offlineFlushPending===pending)offlineFlushPending=null}
 };

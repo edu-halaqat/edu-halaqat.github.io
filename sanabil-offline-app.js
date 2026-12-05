@@ -100,11 +100,13 @@ function scopeTokens(item){
  if(ids.length)return [...new Set(ids.map(id=>'student:'+date+':'+id))];
  return [item.name+':'+date+':'+String(args.p_circle_id||item.id)];
 }
-async function flush(callRpc,{batch=false,maxBatchSize=5,retryAttention=false}={}){
+async function flush(callRpc,{batch=false,maxBatchSize=5,retryAttention=false,retryAttentionFor=null}={}){
  if(active||!navigator.onLine||!callRpc)return;
  active=true;lastFlushError='';await status();
  try{
   const uid=await userId();
+  // Check again where the queue owner is resolved, not only in the UI.
+  retryAttention=retryAttention&&(!retryAttentionFor||retryAttentionFor===uid);
   const all=(await list(OPS)).filter(x=>x.userId===uid).sort((a,b)=>(a.enqueueOrder||Date.parse(a.createdAt))-(b.enqueueOrder||Date.parse(b.createdAt)));
   let singleAfterTimeout=false;
    const blockedScopes=new Set();
@@ -121,7 +123,8 @@ async function flush(callRpc,{batch=false,maxBatchSize=5,retryAttention=false}={
     if(batch&&!singleAfterTimeout&&item.name!=='submit_offline_attendance_claim'){
      const items=[];let size=0;
      for(const candidate of all.slice(offset,offset+(Number.isInteger(maxBatchSize)?Math.max(1,Math.min(5,maxBatchSize)):5))){
-      if(candidate.name==='submit_offline_attendance_claim'||scopeTokens(candidate).some(scope=>blockedScopes.has(scope)))break;
+      // Stop at a previously rejected operation unless the teacher explicitly chose Retry.
+      if((candidate.status==='needs_attention'&&!retryAttention)||candidate.name==='submit_offline_attendance_claim'||scopeTokens(candidate).some(scope=>blockedScopes.has(scope)))break;
       const n=JSON.stringify(candidate.args).length;
       if(items.length&&size+n>140000)break;
       items.push(candidate);size+=n;
