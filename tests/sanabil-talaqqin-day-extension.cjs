@@ -17,7 +17,7 @@ assert(source.includes("button('زيادة مدة الدرس بالأسابيع'
 assert(source.includes("rpc('save_talaqqin_pacing'"),'existing week pace update preserved');
 assert(!source.includes("if(extend)action(box,extend,()=>extendTalaqqinLesson(root,r,renderTalaqqin))"),
  'daily extension cannot invoke week RPC');
-assert(html.includes('sanabil-live-v12.js?v=20261107-counters1'),'new scripts bust cache');
+assert(html.includes('sanabil-live-v12.js?v=20261205-retry-coalesced-1'),'new scripts bust cache');
 assert(html.includes('sanabil-build" content="20261102-review-integrity1"'),'html and js build reflect a new deployment');
 assert(source.includes("window.__SanabilLiveBuild='20261102-review-integrity1'"));
 assert(sw.includes('sanabil-shell-20261030-v53-view-query'),'offline script version refreshed');
