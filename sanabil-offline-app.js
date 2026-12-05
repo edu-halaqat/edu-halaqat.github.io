@@ -100,11 +100,13 @@ function scopeTokens(item){
  if(ids.length)return [...new Set(ids.map(id=>'student:'+date+':'+id))];
  return [item.name+':'+date+':'+String(args.p_circle_id||item.id)];
 }
-async function flush(callRpc,{batch=false,maxBatchSize=5,retryAttention=false}={}){
+async function flush(callRpc,{batch=false,maxBatchSize=5,retryAttention=false,retryAttentionFor=null}={}){
  if(active||!navigator.onLine||!callRpc)return;
  active=true;lastFlushError='';await status();
  try{
   const uid=await userId();
+  // Check again where the queue owner is resolved, not only in the UI.
+  retryAttention=retryAttention&&(!retryAttentionFor||retryAttentionFor===uid);
   const all=(await list(OPS)).filter(x=>x.userId===uid).sort((a,b)=>(a.enqueueOrder||Date.parse(a.createdAt))-(b.enqueueOrder||Date.parse(b.createdAt)));
   let singleAfterTimeout=false;
    const blockedScopes=new Set();
