@@ -1,6 +1,7 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261102-review-integrity1';
+window.__SanabilLiveBuild='20261209-noor1';
+const talaqqinOrder=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,35,22,23,24,25,26,27,28,29,30,36,37,38,31,32,33,34],talaqqinRank=n=>{const i=talaqqinOrder.indexOf(Number(n));return i<0?Infinity:i+1};
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
   try{localStorage.setItem(THEME_KEY,dark?'dark':'light')}catch{}};
@@ -1884,7 +1885,7 @@ async function outcomesPage(root){
       box.innerHTML='<section class="sl-session-head"><div><span class="sl-kicker">حلقات التلقين</span><h3>جلسة التلقين اليومية</h3><p>اختر تقدير درس نور البيان أمام اسم الطالب، ثم احفظ حصيلته مباشرة. إدارة الخطط والدروس الخاصة من صفحة الخطط.</p></div></section>'+
        '<div class="sl-bulkbar"><div><b>التحضير الجماعي</b><small>حدد الجميع حاضرين ثم عدّل حالات الغياب والتأخر والاستئذان.</small></div><div class="sl-bulk-actions">'+button('الجميع حاضر','tl-all-present')+button('حفظ التحضير','tl-save-attendance')+'</div></div><div class="sl-att-summary">'+summary()+'</div>'+
        (items.length?'<div class="sl-student-grid">'+items.map((r,i)=>{
-        const ll=r.lesson||{},saved=assessmentMap.get(r.studentId),draft=talaqqinDrafts.get(r.studentId)||{},chosen=draft.rating??saved?.rating??'',placed=!!r.placementSet,pg=ll.pageFrom?('صفحة '+ll.pageFrom+(ll.pageTo!==ll.pageFrom?'–'+ll.pageTo:'')):(placed?'القراءة من المصحف':'—'),isCustom=r.lessonSource==='custom',blocked=['absent','excused'].includes(states[i].status),mismatch=!!(saved&&!isCustom&&placed&&!r.completed&&Number(r.currentLessonNo)<Number(saved.lesson_no)),savedTitle=saved?(storedTitles.get(saved.lesson_no)||(saved.custom_lesson_id?'الدرس الخاص':'الدرس رقم '+saved.lesson_no)):'',advanced=!!(saved&&!isCustom&&Number(r.currentLessonNo)>Number(saved.lesson_no));
+        const ll=r.lesson||{},saved=assessmentMap.get(r.studentId),draft=talaqqinDrafts.get(r.studentId)||{},chosen=draft.rating??saved?.rating??'',placed=!!r.placementSet,pg=ll.pageFrom?('صفحة '+ll.pageFrom+(ll.pageTo!==ll.pageFrom?'–'+ll.pageTo:'')):(placed?'القراءة من المصحف':'—'),isCustom=r.lessonSource==='custom',blocked=['absent','excused'].includes(states[i].status),mismatch=!!(saved&&!isCustom&&placed&&!r.completed&&talaqqinRank(r.currentLessonNo)<talaqqinRank(saved.lesson_no)),savedTitle=saved?(storedTitles.get(saved.lesson_no)||(saved.custom_lesson_id?'الدرس الخاص':'الدرس رقم '+saved.lesson_no)):'',advanced=!!(saved&&!isCustom&&talaqqinRank(r.currentLessonNo)>talaqqinRank(saved.lesson_no));
         return '<article class="sl-student-card" data-tl-card="'+i+'"><header><div class="sl-student-no">'+(i+1)+'</div><div><h3>'+esc(r.fullName)+'</h3><small>منهج نور البيان</small></div></header>'+
          '<div class="sl-att-grid">'+attChoices(i,states[i].status)+'</div>'+
          '<label class="sl-absence-reason" '+(states[i].status==='absent'?'':'hidden')+'>نوع الغياب<select data-tl-absence-reason="'+i+'"><option value="">اختر نوع الغياب</option><option value="excused" '+(states[i].absenceReason==='excused'?'selected':'')+'>غياب بعذر</option><option value="unexcused" '+(states[i].absenceReason==='unexcused'?'selected':'')+'>غياب بدون عذر</option></select></label>'+
@@ -1994,7 +1995,7 @@ async function outcomesPage(root){
           const realSaveStarted=performance.now();
           const rating=selectedGrade(),notes=noteBox?.value.trim()||null,saved=assessmentMap.get(r.studentId);
           if(!rating)throw Error('اختر أحد تقديرات الدرس أولًا.');
-          if(saved&&!r.completed&&r.lessonSource!=='custom'&&Number(r.currentLessonNo)<Number(saved.lesson_no))throw Error('الحصيلة مرتبطة بدرس آخر؛ اضغط «تصحيح درس الحصيلة» أولًا.');
+          if(saved&&!r.completed&&r.lessonSource!=='custom'&&talaqqinRank(r.currentLessonNo)<talaqqinRank(saved.lesson_no))throw Error('الحصيلة مرتبطة بدرس آخر؛ اضغط «تصحيح درس الحصيلة» أولًا.');
           let response;
           if(saved){
             response=await rpc('update_talaqqin_assessment_guarded',{
@@ -2049,7 +2050,7 @@ async function outcomesPage(root){
           const saved=freshRows[0]||null,savedAttendance=attMap.get(r.studentId)?.status||'';
           if(!saved&&!['absent','excused','late'].includes(savedAttendance))
             throw Error('احفظ حصيلة الطالب قبل مشاركتها.');
-          if(saved&&!r.completed&&Number(r.currentLessonNo)<Number(saved.lesson_no))throw Error('صحح درس الحصيلة قبل مشاركتها مع ولي الأمر.');
+          if(saved&&!r.completed&&talaqqinRank(r.currentLessonNo)<talaqqinRank(saved.lesson_no))throw Error('صحح درس الحصيلة قبل مشاركتها مع ولي الأمر.');
           // Verify the persisted attendance and grade, not unsaved form changes.
           const [student,portal]=await Promise.all([result(sb().from('students').select('guardian_phone').eq('id',r.studentId).single()),guardianLink(r.studentId)]);
           await showTalaqqinOutcomeCard(r,saved,savedAttendance,date,circleMeta?.name||'',student?.guardian_phone||'',portal);
@@ -4207,8 +4208,8 @@ async function statisticsPage(root){
 }
 
 const warmNoorBook=()=>{try{if('serviceWorker' in navigator)navigator.serviceWorker.ready.then(r=>r.active?.postMessage({type:'CACHE_NOOR_BAYAN'})).catch(()=>{})}catch{}};
-const noorLessonUrl=l=>'/noor-bayan.html?v=20261002-v13.0.14&page='+encodeURIComponent(l?.pageFrom||3)+(l?.pageTo&&l.pageTo!==l.pageFrom?'&to='+encodeURIComponent(l.pageTo):'')+'&title='+encodeURIComponent(l?.title||'درس نور البيان');
-const talaqqinPracticeUrl=row=>{const l=row?.lesson||{};return '/talaqqin-practice.html?v=20261002-v13.0.14&lesson='+encodeURIComponent(l.lessonNo||row?.currentLessonNo||1)+'&unit='+encodeURIComponent(l.unitNo||'')+'&title='+encodeURIComponent(l.title||'درس نور البيان')+(l.pageFrom?'&page='+encodeURIComponent(l.pageFrom):'')};
+const noorLessonUrl=l=>'/noor-bayan.html?v=20261209-noor1&page='+encodeURIComponent(l?.pageFrom||3)+(l?.pageTo&&l.pageTo!==l.pageFrom?'&to='+encodeURIComponent(l.pageTo):'')+'&title='+encodeURIComponent(l?.title||'درس نور البيان');
+const talaqqinPracticeUrl=row=>{const l=row?.lesson||{};return '/talaqqin-practice.html?v=20261209-noor1&lesson='+encodeURIComponent(l.lessonNo||row?.currentLessonNo||1)+'&unit='+encodeURIComponent(l.unitNo||'')+'&title='+encodeURIComponent(l.title||'درس نور البيان')+(l.pageFrom?'&page='+encodeURIComponent(l.pageFrom):'')};
 const openTalaqqinFrame=(title,url,row,index)=>{
  const overlay=document.createElement('div');
  overlay.className='sl-lesson-overlay';
@@ -4254,14 +4255,14 @@ const openTalaqqinPractice=(row,index)=>{
  const l=row?.lesson||{};
  return openTalaqqinFrame('التدريب التفاعلي · '+(l.title||'نور البيان'),talaqqinPracticeUrl(row),row,index);
 };
-const talaqqinLessons=()=>result(sb().from('talaqqin_lessons').select('*').eq('active',true).order('lesson_no'));
+const talaqqinLessons=async()=>{const rows=await result(sb().from('talaqqin_lessons').select('*').eq('active',true).order('lesson_no'));return rows.sort((a,b)=>talaqqinRank(a.lesson_no)-talaqqinRank(b.lesson_no));};
 const showTalaqqinCurriculum=async()=>{warmNoorBook();
  const lessons=await talaqqinLessons(),b=modal('منهج حلقات التلقين · نور البيان');
  b.innerHTML='<p>الخطة ذات 50 أسبوعًا هي المسار المرجعي، وليست قيدًا على جميع الطلاب. يحدد المعلم موضع البداية والمدة الشخصية، ويمكنه إضافة درس خاص عند الحاجة.</p>'+
- table(['#','الوحدة','الأسابيع المرجعية','الدرس','صفحات نور البيان'],lessons.map(x=>[
-   esc(x.lesson_no),esc(x.unit_name),esc(x.unit_week_start===x.unit_week_end?x.unit_week_start:(x.unit_week_start+'–'+x.unit_week_end)),
+ table(['#','الوحدة','الأسابيع المرجعية','الدرس','صفحات نور البيان'],lessons.map((x,i)=>[
+   esc(i+1),esc(x.unit_name),esc(x.unit_week_start===x.unit_week_end?x.unit_week_start:(x.unit_week_start+'–'+x.unit_week_end)),
    esc(x.lesson_title),esc(x.book_page_from?(x.book_page_from+(x.book_page_to!==x.book_page_from?'–'+x.book_page_to:'')):'القراءة من المصحف')
- ]));
+ ]))+'<h3>وحدات إثرائية اختيارية</h3><p>لا تدخل في الخطة المرجعية أو إتمام المنهج الأساسي. يمكن للمعلم الرجوع إليها عند الحاجة.</p><p><a class="button button-soft" href="/noor-bayan.html?v=20261209-noor1&page=78&to=89" target="_blank" rel="noopener">أحكام ترتيل القرآن · ص 78–89</a> <a class="button button-soft" href="/noor-bayan.html?v=20261209-noor1&page=90&to=96" target="_blank" rel="noopener">الرسم القرآني والإملائي · ص 90–96</a></p>';
 };
 const placeTalaqqinStudent=async(root,row,refresh)=>{
  const lessons=await talaqqinLessons(),b=modal('تحديد موضع الطالب · '+row.fullName);
