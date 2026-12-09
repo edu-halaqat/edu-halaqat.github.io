@@ -44,32 +44,47 @@ body.embed>header{display:none}body.embed main{max-width:none;padding:4px}body.e
  const REMOTE='https://fvzoogbdezueswyihxiz.supabase.co/functions/v1/noor-bayan-book';
  const LESSON_RANGES=[
   {from:3,to:3,title:'الحروف الهجائية'},
-  {from:4,to:4,title:'الحروف مع الفتح: أ – خ'},
-  {from:5,to:5,title:'الحروف مع الفتح: د – ص'},
-  {from:6,to:6,title:'الحروف مع الفتح: ض – ق'},
-  {from:7,to:7,title:'الحروف مع الفتح: ك – ي'},
-  {from:8,to:10,title:'الفتح في كلمة واحدة'},
-  {from:11,to:12,title:'الفتح في كلمتين'},
-  {from:13,to:13,title:'الفتح في ثلاث كلمات'},
-  {from:14,to:15,title:'الكسر في كلمة واحدة'},
-  {from:16,to:17,title:'الكسر في كلمتين'},
-  {from:18,to:18,title:'الكسر في ثلاث كلمات'},
-  {from:19,to:20,title:'الضم في كلمة واحدة'},
-  {from:21,to:22,title:'الضم في كلمتين'},
-  {from:23,to:24,title:'الضم في ثلاث كلمات'},
-  {from:25,to:28,title:'مد الألف'},
+  {from:4,to:4,title:'الحروف مع الفتح: أ – ذ'},
+  {from:5,to:5,title:'الحروف مع الفتح: ر – ع'},
+  {from:6,to:6,title:'الحروف مع الفتح: غ – ي'},
+  {from:7,to:7,title:'مواضع الحروف'},
+  {from:8,to:10,title:'الحروف المتشابهة والفتح في الكلمة'},
+  {from:11,to:12,title:'الفتح: قراءة الكلمات'},
+  {from:13,to:13,title:'الفتح في كلمتين وثلاث'},
+  {from:14,to:15,title:'الكسر: الحروف والتدريب المقطعي'},
+  {from:16,to:17,title:'الكسر: قراءة الكلمات'},
+  {from:18,to:18,title:'الكسر في كلمتين وثلاث'},
+  {from:19,to:20,title:'الضم: الحروف والتدريب المقطعي'},
+  {from:21,to:22,title:'الضم: قراءة الكلمات'},
+  {from:23,to:24,title:'مراجعة الحركات الثلاث'},
+  {from:25,to:27,title:'مد الألف'},
+  {from:28,to:28,title:'مد الألف الصغيرة'},
   {from:29,to:31,title:'مد الياء'},
   {from:32,to:32,title:'مد الياء الصغيرة'},
   {from:33,to:35,title:'مد الواو'},
-  {from:36,to:39,title:'مد الواو الصغيرة'},
-  {from:40,to:50,title:'السكون'},
+  {from:36,to:36,title:'مد الواو الصغيرة'},
+  {from:37,to:39,title:'مراجعة المدود'},
+  {from:40,to:47,title:'السكون وتطبيقاته'},
+  {from:48,to:50,title:'السكون في الرسم الإملائي'},
   {from:51,to:53,title:'تنوين الفتح'},
   {from:54,to:56,title:'تنوين الكسر'},
-  {from:57,to:62,title:'تنوين الضم'},
-  {from:63,to:66,title:'الشدة'},
-  {from:67,to:70,title:'الشدة مع تنوين الفتح'},
-  {from:71,to:74,title:'الشدة مع تنوين الكسر'},
-  {from:75,to:77,title:'الشدة مع تنوين الضم'}
+  {from:57,to:58,title:'تنوين الضم'},
+  {from:59,to:62,title:'مراجعة التنوين'},
+  {from:63,to:66,title:'الشدة مع الفتحة'},
+  {from:67,to:70,title:'الشدة مع الكسرة'},
+  {from:71,to:73,title:'الشدة مع الضمة'},
+  {from:74,to:75,title:'مراجعة الشدة'},
+  {from:76,to:77,title:'الشدة مع التنوين'},
+  {from:78,to:80,title:'اختياري: أنواع المدود'},
+  {from:81,to:83,title:'اختياري: أحكام النون الساكنة والتنوين'},
+  {from:84,to:85,title:'اختياري: أحكام الميم الساكنة والميم والنون المشددتين'},
+  {from:86,to:86,title:'اختياري: المتماثلان والمتقاربان والمتجانسان'},
+  {from:87,to:87,title:'اختياري: أحكام متفرقة'},
+  {from:88,to:89,title:'اختياري: مراجعة أحكام الترتيل'},
+  {from:90,to:90,title:'اختياري: علامات التشكيل'},
+  {from:91,to:91,title:'اختياري: حروف تنطق ولا تكتب في الرسم الإملائي'},
+  {from:92,to:93,title:'اختياري: الهمزة في وسط الكلمة وآخرها'},
+  {from:94,to:96,title:'اختياري: مراجعة الرسم القرآني والإملائي'}
  ];
  const lessonForPage=n=>LESSON_RANGES.find(x=>n>=x.from&&n<=x.to)||null;
 
@@ -118,7 +133,7 @@ body.embed>header{display:none}body.embed main{max-width:none;padding:4px}body.e
    lt.textContent=currentTitle;
    document.title=currentTitle+' | نور البيان | سنابل الوحي';
    try{if(window.parent!==window)window.parent.postMessage({type:'sanabil-noor-page',title:currentTitle,page,from:currentLesson?.from||page,to:currentLesson?.to||page},location.origin)}catch{}
-   history.replaceState(null,'','?v=20261002-v13.0.14&page='+page+(currentLesson&&currentLesson.to!==page?'&to='+currentLesson.to:'')+'&title='+encodeURIComponent(currentTitle));
+   history.replaceState(null,'','?v=20261209-noor1&page='+page+(currentLesson&&currentLesson.to!==page?'&to='+currentLesson.to:'')+'&title='+encodeURIComponent(currentTitle));
    loading.classList.remove('hidden');err.hidden=true;canvas.hidden=false;
    try{
      const pdf=await loadPdf(force),pageno=Math.min(pdf.numPages,page),pg=await pdf.getPage(pageno);

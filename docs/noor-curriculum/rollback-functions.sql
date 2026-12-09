@@ -1,0 +1,313 @@
+CREATE OR REPLACE FUNCTION public.save_talaqqin_assessment(p_student_id text, p_rating text, p_notes text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_actor uuid:=(select auth.uid());
+  s public.students%rowtype;
+  st public.talaqqin_student_state%rowtype;
+  c public.circles%rowtype;
+  l public.talaqqin_lessons%rowtype;
+  cl public.talaqqin_custom_lessons%rowtype;
+  v_passed boolean;
+  v_next integer;
+  v_is_custom boolean:=false;
+begin
+  if v_actor is null or not private.active_user() then
+    raise exception 'يلزم تسجيل الدخول بحساب نشط.' using errcode='42501';
+  end if;
+  if p_rating not in('ممتاز','جيد جدًا','جيد','يحتاج إعادة','لم يتقن','لم يسمع') then
+    raise exception 'التقدير غير معتمد.';
+  end if;
+
+  select * into s from public.students where id=p_student_id and active for update;
+  if not found then raise exception 'الطالب غير موجود أو غير نشط.'; end if;
+  select * into c from public.circles where id=s.circle_id and active;
+  if not found or c.circle_type<>'حلقات التلقين' then raise exception 'الطالب ليس مسندًا إلى حلقة تلقين.'; end if;
+  if not private.can_access(s.org_id,s.complex_id,s.circle_id,array['admin','manager','supervisor','teacher']::public.app_role[]) then
+    raise exception 'لا تملك صلاحية تقييم هذا الطالب.' using errcode='42501';
+  end if;
+
+  select * into st from public.talaqqin_student_state where student_id=s.id and active for update;
+  if not found or not st.placement_set then raise exception 'حدد موضع بداية الطالب أولًا.'; end if;
+  if st.completed then raise exception 'الطالب أنهى منهج حلقات التلقين.'; end if;
+  select * into l from public.talaqqin_lessons where lesson_no=st.current_lesson_no and active;
+  if not found then raise exception 'تعذر العثور على الدرس الحالي.'; end if;
+
+  if st.current_custom_lesson_id is not null then
+    select * into cl from public.talaqqin_custom_lessons
+    where id=st.current_custom_lesson_id and status='active';
+    if found then v_is_custom:=true; end if;
+  end if;
+
+  v_passed:=p_rating in('ممتاز','جيد جدًا','جيد');
+
+  insert into public.talaqqin_assessments(
+    student_id,org_id,complex_id,circle_id,lesson_no,custom_lesson_id,rating,passed,notes,actor_uid
+  ) values(
+    s.id,s.org_id,s.complex_id,s.circle_id,l.lesson_no,
+    case when v_is_custom then cl.id else null end,
+    p_rating,v_passed,nullif(trim(p_notes),''),v_actor
+  );
+
+  if v_passed and v_is_custom then
+    update public.talaqqin_custom_lessons
+    set status='completed',completed_at=now()
+    where id=cl.id;
+
+    if cl.after_pass_action='advance' then
+      select min(lesson_no) into v_next from public.talaqqin_lessons where active and lesson_no>l.lesson_no;
+      if v_next is null then
+        update public.talaqqin_student_state
+        set current_custom_lesson_id=null,completed=true,completed_at=now(),
+            updated_at=now(),updated_by=v_actor
+        where student_id=s.id;
+      else
+        update public.talaqqin_student_state
+        set current_custom_lesson_id=null,current_lesson_no=v_next,completed=false,completed_at=null,
+            lesson_started_on=(now() at time zone 'Asia/Riyadh')::date,updated_at=now(),updated_by=v_actor
+        where student_id=s.id;
+      end if;
+    else
+      update public.talaqqin_student_state
+      set current_custom_lesson_id=null,lesson_started_on=(now() at time zone 'Asia/Riyadh')::date,
+          updated_at=now(),updated_by=v_actor
+      where student_id=s.id;
+    end if;
+
+  elsif v_passed then
+    -- A mastery rating is recorded, but the course does not advance before the
+    -- additional practice days end. The teacher may extend again in 1–7 day steps.
+    if exists (
+      select 1 from public.talaqqin_lesson_day_extensions e
+      where e.student_id=s.id and e.lesson_no=l.lesson_no
+        and e.lesson_started_on=st.lesson_started_on
+        and e.hold_until>(now() at time zone 'Asia/Riyadh')::date
+    ) then
+      update public.talaqqin_student_state
+      set updated_at=now(),updated_by=v_actor where student_id=s.id;
+    else
+      select min(lesson_no) into v_next from public.talaqqin_lessons where active and lesson_no>l.lesson_no;
+      if v_next is null then
+        update public.talaqqin_student_state
+        set completed=true,completed_at=now(),updated_at=now(),updated_by=v_actor
+        where student_id=s.id;
+      else
+        update public.talaqqin_student_state
+        set current_lesson_no=v_next,completed=false,completed_at=null,
+            lesson_started_on=(now() at time zone 'Asia/Riyadh')::date,updated_at=now(),updated_by=v_actor
+        where student_id=s.id;
+      end if;
+    end if;
+  else
+    update public.talaqqin_student_state
+    set updated_at=now(),updated_by=v_actor
+    where student_id=s.id;
+  end if;
+
+  select * into st from public.talaqqin_student_state where student_id=s.id;
+  return jsonb_build_object(
+    'ok',true,'studentId',s.id,'passed',v_passed,'wasCustom',v_is_custom,
+    'assessedLessonNo',l.lesson_no,'rating',p_rating,
+    'completed',st.completed,'currentLessonNo',st.current_lesson_no,
+    'customLessonId',st.current_custom_lesson_id
+  );
+end;
+$function$;
+CREATE OR REPLACE FUNCTION public.update_talaqqin_assessment_guarded(p_assessment_id uuid, p_rating text, p_notes text DEFAULT NULL::text, p_expected_updated_at timestamp with time zone DEFAULT NULL::timestamp with time zone)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_actor uuid := (select auth.uid());
+  v_student_id text;
+  v_student public.students%rowtype;
+  v_assessment public.talaqqin_assessments%rowtype;
+  v_state public.talaqqin_student_state%rowtype;
+  v_new_passed boolean;
+  v_next integer;
+  v_has_later boolean;
+  v_progress text := 'unchanged';
+  v_notes text := nullif(trim(p_notes),'');
+begin
+  if v_actor is null or not private.active_user() then
+    raise exception 'يلزم الدخول بحساب نشط.' using errcode='42501';
+  end if;
+  if p_rating not in('ممتاز','جيد جدًا','جيد','يحتاج إعادة','لم يتقن','لم يسمع') then
+    raise exception 'التقدير غير معتمد.';
+  end if;
+  select student_id into v_student_id from public.talaqqin_assessments where id=p_assessment_id;
+  if v_student_id is null then raise exception 'لم يُعثر على الحصيلة المطلوب تعديلها.'; end if;
+  select * into v_student from public.students where id=v_student_id and active for update;
+  if not found then raise exception 'الطالب غير نشط أو غير موجود.'; end if;
+  if not private.can_access(v_student.org_id,v_student.complex_id,v_student.circle_id,
+    array['admin','manager','supervisor','teacher']::public.app_role[]) then
+    raise exception 'ليس لديك صلاحية تعديل حصيلة هذا الطالب.' using errcode='42501';
+  end if;
+  if not exists(select 1 from public.circles c
+    where c.id=v_student.circle_id and c.active and c.circle_type='حلقات التلقين') then
+    raise exception 'الطالب ليس في حلقة تلقين نشطة.';
+  end if;
+  select * into v_assessment from public.talaqqin_assessments
+    where id=p_assessment_id and student_id=v_student_id for update;
+  if not found then raise exception 'سجل الحصيلة غير متاح.'; end if;
+  -- Prevent one teacher from accidentally overwriting a concurrent correction.
+  if p_expected_updated_at is not null
+     and v_assessment.updated_at is distinct from p_expected_updated_at then
+    raise exception 'تم تعديل الحصيلة من جهاز آخر؛ حدِّث السجل وراجع التقدير قبل حفظه مجددًا.';
+  end if;
+  v_new_passed := p_rating in ('ممتاز','جيد جدًا','جيد');
+  if v_assessment.rating is not distinct from p_rating
+     and v_assessment.notes is not distinct from v_notes then
+    return jsonb_build_object('ok',true,'updated',false,'assessmentId',v_assessment.id,
+      'rating',v_assessment.rating,'assessedOn',v_assessment.assessed_on,
+      'updatedAt',v_assessment.updated_at,'progressAction','unchanged');
+  end if;
+
+  select exists(
+    select 1 from public.talaqqin_assessments next_a
+    where next_a.student_id=v_student_id
+      and (next_a.created_at,next_a.id)>(v_assessment.created_at,v_assessment.id)
+  ) into v_has_later;
+  select * into v_state from public.talaqqin_student_state
+    where student_id=v_student_id and active for update;
+
+  if v_assessment.passed is distinct from v_new_passed then
+    if v_assessment.custom_lesson_id is not null or v_has_later then
+      -- Do not silently undo newer lessons or resurrect completed custom lessons.
+      v_progress := 'preserved';
+    elsif found and v_state.placement_set then
+      select min(lesson_no) into v_next from public.talaqqin_lessons
+      where active and lesson_no>v_assessment.lesson_no;
+      if v_assessment.passed and not v_new_passed
+         and v_state.current_custom_lesson_id is null
+         and ((v_next is null and v_state.completed and v_state.current_lesson_no=v_assessment.lesson_no)
+           or (v_next is not null and not v_state.completed and v_state.current_lesson_no=v_next)) then
+        update public.talaqqin_student_state
+          set current_lesson_no=v_assessment.lesson_no,completed=false,completed_at=null,
+              lesson_started_on=(timezone('Asia/Riyadh',now()))::date,
+              updated_at=now(),updated_by=v_actor
+          where student_id=v_student_id;
+        v_progress := 'reverted';
+      elsif not v_assessment.passed and v_new_passed
+         and not v_state.completed and v_state.current_custom_lesson_id is null
+         and v_state.current_lesson_no=v_assessment.lesson_no
+         and not exists(
+           select 1 from public.talaqqin_lesson_day_extensions e
+           where e.student_id=v_student_id and e.lesson_no=v_assessment.lesson_no
+            and e.lesson_started_on=v_state.lesson_started_on
+            and e.hold_until>(now() at time zone 'Asia/Riyadh')::date
+         ) then
+        update public.talaqqin_student_state
+          set current_lesson_no=coalesce(v_next,v_assessment.lesson_no),
+              completed=(v_next is null),
+              completed_at=case when v_next is null then now() else null end,
+              lesson_started_on=(timezone('Asia/Riyadh',now()))::date,
+              updated_at=now(),updated_by=v_actor
+          where student_id=v_student_id;
+        v_progress := 'advanced';
+      else
+        v_progress := 'preserved';
+      end if;
+    else
+      v_progress := 'preserved';
+    end if;
+  end if;
+
+  update public.talaqqin_assessments
+    set rating=p_rating,passed=v_new_passed,notes=v_notes,updated_at=now(),updated_by=v_actor
+    where id=v_assessment.id;
+
+  insert into private.talaqqin_assessment_edit_audit(
+    assessment_id,student_id,lesson_no,assessed_on,old_rating,new_rating,
+    old_notes,new_notes,old_passed,new_passed,progress_action,actor_uid
+  ) values (
+    v_assessment.id,v_student_id,v_assessment.lesson_no,v_assessment.assessed_on,
+    v_assessment.rating,p_rating,v_assessment.notes,v_notes,
+    v_assessment.passed,v_new_passed,v_progress,v_actor
+  );
+  return jsonb_build_object('ok',true,'updated',true,'assessmentId',v_assessment.id,
+    'rating',p_rating,'assessedOn',v_assessment.assessed_on,
+    'updatedAt',(select updated_at from public.talaqqin_assessments where id=v_assessment.id),
+    'progressAction',v_progress);
+end;
+$function$;
+CREATE OR REPLACE FUNCTION public.correct_talaqqin_assessment_lesson_guarded(p_assessment_id uuid, p_new_lesson_no integer, p_expected_updated_at timestamp with time zone)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+ v_actor uuid := (SELECT auth.uid());
+ v_a public.talaqqin_assessments%rowtype;
+ v_s public.students%rowtype;
+ v_state public.talaqqin_student_state%rowtype;
+ v_next integer;
+BEGIN
+ IF v_actor IS NULL OR NOT private.active_user() THEN
+   RAISE EXCEPTION 'يلزم الدخول بحساب نشط.' USING ERRCODE='42501';
+ END IF;
+ SELECT * INTO v_a FROM public.talaqqin_assessments
+   WHERE id=p_assessment_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'سجل الحصيلة غير موجود.'; END IF;
+ SELECT * INTO v_s FROM public.students WHERE id=v_a.student_id AND active FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'الطالب غير نشط.'; END IF;
+ IF NOT private.can_access(v_s.org_id,v_s.complex_id,v_s.circle_id,
+   ARRAY['admin','manager','supervisor','teacher']::public.app_role[]) THEN
+   RAISE EXCEPTION 'لا تملك صلاحية تعديل درس الحصيلة.' USING ERRCODE='42501';
+ END IF;
+ IF p_expected_updated_at IS NULL OR v_a.updated_at IS DISTINCT FROM p_expected_updated_at THEN
+   RAISE EXCEPTION 'تغيرت الحصيلة على جهاز آخر؛ حدّث الصفحة قبل التصحيح.';
+ END IF;
+ IF v_a.custom_lesson_id IS NOT NULL THEN
+   RAISE EXCEPTION 'الدرس الخاص يحتاج مراجعة منفصلة ولا يمكن تحويله تلقائيًا.';
+ END IF;
+ SELECT * INTO v_state FROM public.talaqqin_student_state
+   WHERE student_id=v_s.id AND active FOR UPDATE;
+ IF NOT FOUND OR NOT v_state.placement_set OR v_state.current_custom_lesson_id IS NOT NULL THEN
+   RAISE EXCEPTION 'موضع الطالب الحالي غير متاح للتصحيح.';
+ END IF;
+ IF v_state.current_lesson_no IS DISTINCT FROM p_new_lesson_no OR
+    p_new_lesson_no >= v_a.lesson_no THEN
+   RAISE EXCEPTION 'أعد تحميل الطالب؛ لا يتطابق الدرس المطلوب مع موضعه السابق.';
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM public.talaqqin_lessons WHERE lesson_no=p_new_lesson_no AND active) THEN
+   RAISE EXCEPTION 'درس التصحيح غير موجود في المنهج.';
+ END IF;
+ IF EXISTS (SELECT 1 FROM public.talaqqin_assessments a
+    WHERE a.student_id=v_s.id AND a.assessed_on=v_a.assessed_on
+      AND a.lesson_no=p_new_lesson_no AND a.id<>v_a.id) THEN
+   RAISE EXCEPTION 'توجد حصيلة للدرس المطلوب في اليوم نفسه.';
+ END IF;
+ IF EXISTS (SELECT 1 FROM public.talaqqin_assessments a
+    WHERE a.student_id=v_s.id AND a.assessed_on>v_a.assessed_on) THEN
+   RAISE EXCEPTION 'توجد حصائل أحدث؛ راجع تقدم الطالب قبل تصحيح درس سابق.';
+ END IF;
+ UPDATE public.talaqqin_assessments
+   SET lesson_no=p_new_lesson_no,updated_at=now(),updated_by=v_actor
+   WHERE id=v_a.id;
+ IF v_a.passed THEN
+   SELECT min(lesson_no) INTO v_next FROM public.talaqqin_lessons
+     WHERE lesson_no>p_new_lesson_no AND active;
+   UPDATE public.talaqqin_student_state SET
+     current_lesson_no=coalesce(v_next,p_new_lesson_no),
+     completed=(v_next IS NULL),
+     completed_at=CASE WHEN v_next IS NULL THEN now() ELSE NULL END,
+     lesson_started_on=(timezone('Asia/Riyadh',now()))::date,
+     updated_at=now(),updated_by=v_actor
+   WHERE student_id=v_s.id;
+ END IF;
+ INSERT INTO public.audit_logs(org_id,action,actor_uid,entity_table,entity_id,details)
+ VALUES(v_s.org_id,'talaqqin.assessment_lesson_corrected',v_actor,
+  'talaqqin_assessments',v_a.id::text,
+  jsonb_build_object('studentId',v_s.id,'assessmentDate',v_a.assessed_on,
+   'previousLessonNo',v_a.lesson_no,'correctedLessonNo',p_new_lesson_no,
+   'rating',v_a.rating,'passed',v_a.passed));
+ RETURN jsonb_build_object('ok',true,'lessonNo',p_new_lesson_no,
+    'assessmentId',v_a.id,'progressAction',CASE WHEN v_a.passed THEN 'advanced' ELSE 'unchanged' END);
+END $function$;
