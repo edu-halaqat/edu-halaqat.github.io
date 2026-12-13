@@ -2462,7 +2462,7 @@ async function outcomesPage(root){
   action(box,box.querySelector('[data-action="close-outcome-session"]'),()=>{if(Object.keys(drafts).length&&!confirm('توجد حصائل غير محفوظة في قاعدة البيانات. ستبقى مسوداتها على الجهاز. هل تريد إغلاق الجلسة؟'))return;localStorage.removeItem(activeSessionKey);box.innerHTML='<p class="sl-message">أغلقت جلسة الحصيلة في هذا الجهاز. يمكنك إعادة فتحها ما دام الوقت والصلاحية يسمحان بذلك.</p>'});
   const studentSaves=new Map();
   const saveOneStudent=async(i,{defer=false}={})=>{
-    if(studentSaves.has(i)){
+    while(studentSaves.has(i)){
       await studentSaves.get(i).catch(()=>{});
       if(!drafts[students[i].studentId])return {ok:true,alreadyConfirmed:true};
     }
@@ -2470,23 +2470,33 @@ async function outcomesPage(root){
     const s=students[i];
     try{
     const realSaveStarted=performance.now();
-    const x=rowData(s,i);if(!x.att)throw Error('حضّر الطالب أولًا.');
+    let x=rowData(s,i);if(!x.att)throw Error('حضّر الطالب أولًا.');
     validateRow(s,x);
     const accessStarted=performance.now();
     if(!defer||activeKind(s.studentId)==='test')await ensureCircleSession(circle,date,true);
     window.SanabilPerformance?.recordActual('save_student_access',performance.now()-accessStarted);
+    // أعد قراءة أحدث تعديل بعد التحقق من الصلاحية حتى لا تُرسل نسخة قديمة وتُمحى مسودة أحدث.
+    x=rowData(s,i);if(!x.att)throw Error('حضّر الطالب أولًا.');
+    validateRow(s,x);
+    const snapMetrics=normalizedMetrics(x.metrics);
+    x={...x,metrics:snapMetrics};
     // ثبِّت المسودة قبل الإرسال حتى لا تضيع إذا اكتمل الحفظ بينما تغيرت الصفحة.
     persistDraft(i,{schedule:false});
-    const payload={studentId:s.studentId,ratings:x.ratings,notes:x.note,attendanceStatus:x.att,attendanceNote:x.note,absenceReason:x.absenceReason,recitationMetrics:normalizedMetrics(x.metrics)};
+    const payload={studentId:s.studentId,ratings:x.ratings,notes:x.note,attendanceStatus:x.att,attendanceNote:x.note,absenceReason:x.absenceReason,recitationMetrics:snapMetrics};
     const before=JSON.stringify(drafts[s.studentId]||null);
     const status=box.querySelector('[data-save-status="'+i+'"]');
     const writeStarted=performance.now();
     const r=activeKind(s.studentId)==='test'?await saveTestReviewStudent(s,x):await rpcOffline('save_daily_outcomes_guarded',{p_date:date,p_rows:[payload]},'حصيلة '+s.fullName,{defer});
-    if(!r.queued)window.SanabilPerformance?.recordActual('save_student_write',performance.now()-writeStarted);
-    if(r.queued){
-      if(status){status.textContent='محفوظ مؤقتًا على الجهاز · بانتظار المزامنة';status.dataset.saved='queued';status.dataset.operationId=r.operationId}
-      msg(box,'حصيلة '+s.fullName+' في انتظار المزامنة. لا تعتبر الحصيلة مؤكدة في الخادم بعد.');
+    if(!r?.queued)window.SanabilPerformance?.recordActual('save_student_write',performance.now()-writeStarted);
+    if(r?.queued){
+      const unchanged=JSON.stringify(drafts[s.studentId]||null)===before;
+      if(status){
+        if(unchanged){status.textContent='محفوظ مؤقتًا على الجهاز · بانتظار المزامنة';status.dataset.saved='queued';status.dataset.operationId=r.operationId}
+        else{status.textContent='حُفظت نسخة سابقة مؤقتًا · توجد تعديلات أحدث';status.dataset.saved='draft';delete status.dataset.operationId}
+      }
+      msg(box,unchanged?'حصيلة '+s.fullName+' في انتظار المزامنة. لا تعتبر الحصيلة مؤكدة في الخادم بعد.':'أُرسلت نسخة سابقة من حصيلة '+s.fullName+' للمزامنة، وتوجد تعديلات أحدث محفوظة محليًا.');
       updateOutcomeIssues();
+      if(!unchanged)return;
       const onConfirmed=async event=>{
         if(event.detail?.id!==r.operationId)return;
         window.removeEventListener('sanabil-offline-confirmed',onConfirmed);
