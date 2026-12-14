@@ -1674,3 +1674,21 @@ html[data-sanabil-theme="dark"] .sl-live .sl-day-roster {
 .sl-live .sl-day-roster-mounted.sl-quick-mode .sl-day-roster-detail,
 .sl-live .sl-day-roster [hidden],
 .sl-live .sl-day-roster-detail[hidden] {display:none!important}
+
+/* Mobile cards must remain a grid even when the app's side gutters leave
+   fewer than two desktop-width cards' worth of space. List stays one column. */
+@media (max-width: 600px) {
+  .sl-live .sl-day-roster-deck[data-view="cards"] {grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
+  .sl-live .sl-day-roster-deck[data-view="cards"] .sl-day-roster-open {
+    display:grid;grid-template-rows:1fr auto;justify-items:start;align-items:start;align-content:space-between;
+    min-height:5.75rem;padding:.48rem;gap:.25rem;
+  }
+  .sl-live .sl-day-roster-deck[data-view="cards"] .sl-day-roster-identity strong {font-size:.84rem;line-height:1.38}
+  .sl-live .sl-day-roster-deck[data-view="cards"] .sl-day-roster-identity small {line-height:1.35}
+  .sl-live .sl-day-roster-deck[data-view="cards"] .sl-day-roster-status {
+    max-width:100%;overflow-wrap:anywhere;line-height:1.3;font-size:.7rem;padding:.18rem .35rem;
+  }
+}
+@media (max-width: 359px) {
+  .sl-live .sl-day-roster-deck[data-view="cards"] {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

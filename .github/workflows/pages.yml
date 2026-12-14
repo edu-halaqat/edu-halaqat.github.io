@@ -259,7 +259,12 @@ jobs:
                   assert 'data-outcome-student-id' in read('/sanabil-free-live.js').decode()
                   assert 'tl-nominate-' in js and 'nominate-' in js
                   assert 'data-float-top' in js and 'data-float-bottom' in js
-                  assert '.sl-outcome-float-nav' in read('/sanabil-identity.css').decode()
+                  identity_asset=re.search(r'href="(/sanabil-identity\.css\?v=[^"]+)"',html)
+                  checkout_identity=re.search(r'href="(/sanabil-identity\.css\?v=[^"]+)"',Path('index.html').read_text())
+                  assert identity_asset and checkout_identity and identity_asset.group(1)==checkout_identity.group(1), 'Live stylesheet version differs from checkout'
+                  identity_css=read(identity_asset.group(1)).decode()
+                  assert '.sl-outcome-float-nav' in identity_css
+                  assert re.search(r'sl-day-roster-deck\[data-view="cards"\]\s*\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)',identity_css), 'Mobile card grid is missing from the live stylesheet'
                   assert "recordActual('save_student'" in js
                   assert 'afterPaintActual' in read('/sanabil-performance.js').decode()
                   assert 'cdn.jsdelivr.net/npm/exceljs' not in html

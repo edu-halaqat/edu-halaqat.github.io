@@ -5,7 +5,7 @@ const helper=live.slice(live.indexOf('function mountDailyRoster('),live.indexOf(
 const styles=fs.readFileSync('sanabil-identity.css','utf8');
 assert(live.includes("'sanabil_daily_roster_view_v1:'+activeUserId"));
 assert(live.includes("const found=box._sanabilDayRoster?.open(i)||box._sanabilQuick?.showDetailed?.(i)"));
-const names=['أحمد سالم','إبراهيم سعد','يزن خالد','عبد الرحمن محمد عبد الله'];
+const names=['أحمد سالم','إبراهيم عبد الرحمن سعد','يزن خالد','عبد الرحمن محمد عبدالله القحطاني'];
 let count=0;
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
@@ -32,15 +32,24 @@ let count=0;
    window.original=[...grid.children];
    installOutcomeStudentSearch(box,names,'',null,names.map((_,i)=>'synthetic-'+i),key);
   }
-  for(const width of [360,412,1280]){
+  for(const width of [320,344,360,390,412,1280]){
    await page.setViewportSize({width,height:820});
    await page.evaluate(mount,names);const cards=page.locator('[data-student-card]');
    const back=page.getByRole('button',{name:'العودة إلى سجل اليوم',exact:false});
    const grid=page.locator('.sl-student-grid');
    assert.equal(await page.locator('.sl-day-roster-open:visible').count(),4);
    assert.equal(await grid.isVisible(),false);
+   // Reproduce the live mobile app's body + panel gutters. The former
+   // 10rem minimum silently made the phone's Cards mode a single column.
+   await page.locator('main').evaluate(el=>{el.style.marginInline='12px';el.style.paddingInline='9px'});
+   const deck=page.locator('.sl-day-roster-deck');
+   await page.getByRole("button",{name:"بطاقات",exact:true}).click();
+   const positions=()=>deck.locator('.sl-day-roster-row').evaluateAll(rows=>rows.map(el=>({x:el.offsetLeft,y:el.offsetTop})));
+   const firstRow=spots=>spots.filter(x=>x.y===spots[0].y).length;
+   assert.equal(firstRow(await positions()),width<360?2:width<=600?3:4,'actual rendered card columns at '+width);
    await page.getByRole('button',{name:'قائمة',exact:true}).click();
    assert.equal(await page.locator('.sl-day-roster-deck').getAttribute('data-view'),'list');
+   assert.equal(firstRow(await positions()),1,'list must stay one column at '+width);
    const search=page.getByRole('searchbox');
    await search.fill('ابراهيم');
    assert.equal(await page.locator('.sl-day-roster-open:visible').count(),1);
