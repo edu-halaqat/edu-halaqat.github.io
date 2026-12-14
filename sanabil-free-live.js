@@ -143,8 +143,10 @@ async function open(root,{circleId,restored=null}={}){
    back.dataset.returnToVideo='true';back.textContent='↖ العودة إلى التسميع المرئي';
    back.onclick=()=>{if(!s.closed&&s.wrap.isConnected)s.wrap.scrollIntoView({behavior:'smooth',block:'start'})};
    card.prepend(back);
+   if(!outcome._sanabilDayRoster?.open(Number(card.dataset.studentCard))){
    card.scrollIntoView({behavior:'smooth',block:'start'});
    card.focus({preventScroll:true});
+   }
    status(s,'تم الوصول إلى حصيلة الطالب دون إيقاف البث.');
    return true;
   }
