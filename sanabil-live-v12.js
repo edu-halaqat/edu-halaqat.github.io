@@ -1,6 +1,6 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261214-day-roster1';
+window.__SanabilLiveBuild='20261214-day-dialog1';
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
   try{localStorage.setItem(THEME_KEY,dark?'dark':'light')}catch{}};
@@ -1444,20 +1444,35 @@ function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
  const head=make('div','sl-day-roster-head');
  const heading=make('div','');
  heading.append(make('h3','','سجل اليوم'),make('p','','طلاب اليوم · اختر طالبًا لفتح حصيلته في صفحة واحدة.'));
+ const controls=make('div','sl-day-roster-controls');
  const views=make('div','sl-day-roster-views');
  views.setAttribute('role','group');views.setAttribute('aria-label','طريقة عرض طلاب اليوم');
  const tiles=make('button','button button-soft','بطاقات'),list=make('button','button button-soft','قائمة');
- views.append(tiles,list);head.append(heading,views);
+ const sizeLabel=make('label','sl-day-roster-size','حجم البطاقات');
+ const size=make('select','');
+ for(const [key,label] of [['small','صغير · طلاب أكثر'],['medium','متوسط'],['large','كبير']]){
+  const option=make('option','',label);option.value=key;size.append(option);
+ }
+ sizeLabel.append(size);views.append(tiles,list);controls.append(views,sizeLabel);head.append(heading,controls);
  const deck=make('div','sl-day-roster-deck');deck.setAttribute('role','list');
  const empty=make('p','sl-day-roster-empty','لا يوجد طالب مطابق للبحث.');empty.hidden=true;
- const detail=make('div','sl-day-roster-detail');
- detail.hidden=true;
- const back=make('button','button button-soft','↱ العودة إلى سجل اليوم');
- detail.append(back);
+ const detail=make('dialog','sl-day-roster-dialog');
+ const header=make('header','sl-day-outcome-header'),title=make('h2','','حصيلة الطالب');
+ title.id='sl-day-outcome-title';detail.setAttribute('aria-labelledby',title.id);
+ const back=make('button','button button-soft sl-day-outcome-close','×');
+ back.setAttribute('aria-label','إغلاق الحصيلة والعودة إلى سجل اليوم');back.autofocus=true;
+ header.append(title,back);
+ const body=make('div','sl-day-outcome-body');
+ const footer=make('footer','sl-day-outcome-footer');
+ const feedback=make('p','sl-day-outcome-feedback');
+ feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
+ const approve=make('button','button sl-day-outcome-approve','اعتماد الحصيلة');
+ const cancel=make('button','button button-soft','إلغاء');
+ footer.append(feedback,approve,cancel);
  search.before(wrap);
- wrap.append(head,search,deck,empty);form.before(detail);
+ wrap.append(head,search,deck,empty);grid.before(detail);body.append(grid);detail.append(header,body,footer);
  grid.classList.add('sl-day-roster-grid');
- let selected=-1;
+ let selected=-1,openToken=0,queuedApproval=null;
  const labels={saved:'محفوظة',draft:'مسودة',queued:'بانتظار المزامنة',saving:'جارٍ الحفظ'};
  const tones={present:'حاضر',late:'متأخر',excused:'مستأذن',absent:'غائب'};
  const rows=cards.map((card,i)=>{
@@ -1468,16 +1483,27 @@ function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
   const status=make('span','sl-day-roster-status');
   button.append(identity,status);row.append(button);deck.append(row);
   button.addEventListener('click',()=>open(i));
-  return {row,button,status,save:card.querySelector('[data-save-status]')};
+  return {row,button,status,save:card.querySelector('[data-save-status]'),
+   saveButton:card.querySelector('[data-action="save-student-'+i+'"]')};
  });
  function mode(value,persist=false){
   value=value==='list'?'list':'cards';deck.dataset.view=value;
+  sizeLabel.hidden=value==='list';
   tiles.setAttribute('aria-pressed',String(value==='cards'));
   list.setAttribute('aria-pressed',String(value==='list'));
   if(persist)try{localStorage.setItem(preferenceKey,value)}catch{}
  }
  let preferred='';try{preferred=localStorage.getItem(preferenceKey)}catch{}
  mode(preferred);
+ const sizeKey=preferenceKey+':size';
+ function resize(value,persist=false){
+  value=['small','medium','large'].includes(value)?value:'small';
+  size.value=value;deck.dataset.cardSize=value;
+  if(persist)try{localStorage.setItem(sizeKey,value)}catch{}
+ }
+ let preferredSize='';try{preferredSize=localStorage.getItem(sizeKey)}catch{}
+ resize(preferredSize);
+ size.addEventListener('change',()=>resize(size.value,true));
  tiles.addEventListener('click',()=>mode('cards',true));
  list.addEventListener('click',()=>mode('list',true));
  function refresh(i){
@@ -1486,6 +1512,7 @@ function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
   status.dataset.mark=mark||'new';
   status.textContent=[labels[mark]||'لم تُسجّل',
    (mark||att!=='present')?tones[att]:null].filter(Boolean).join(' · ');
+  if(i===selected)reflectApproval();
  }
  function reflectSearch(){
   let n=0;
@@ -1493,12 +1520,24 @@ function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
   empty.hidden=n!==0;
   if(selected>=0&&cards[selected].hidden)close(false);
  }
+ function reflectApproval(){
+  const entry=rows[selected];if(!entry)return;
+  const {saveButton,save}=entry;
+  const allowed=!!saveButton&&!saveButton.closest('[hidden]');
+  approve.hidden=!allowed;
+  approve.disabled=!allowed||saveButton.disabled;
+  feedback.textContent=save?.textContent||'';
+  if(queuedApproval?.i===selected&&queuedApproval.token===openToken&&save?.dataset.saved!=='queued'){
+   const confirmed=save?.dataset.saved==='saved';
+   queuedApproval=null;if(confirmed)close();
+  }
+ }
  function close(focus=true){
   const previous=selected;
   cards[previous]?.classList.remove('sl-day-roster-active');
-  selected=-1;box.classList.remove('sl-day-roster-detail-open');
-  detail.hidden=true;
-  if(focus&&previous>=0){
+  selected=-1;queuedApproval=null;
+  if(detail.open){if(detail.close)detail.close();else detail.removeAttribute('open')}
+  if(focus&&previous>=0&&wrap.isConnected){
    const button=rows[previous].button;
    button.focus({preventScroll:true});button.scrollIntoView?.({block:'nearest'});
   }
@@ -1510,33 +1549,53 @@ function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
   if(cards[i].hidden)return false;
   if(box.classList.contains('sl-quick-mode'))box.querySelector('.sl-quick-mode-toggle')?.click();
   if(box.classList.contains('sl-quick-mode'))return false;
+  if(selected!==i||!detail.open){openToken++;queuedApproval=null}
   cards[selected]?.classList.remove('sl-day-roster-active');
   selected=i;cards[i].classList.add('sl-day-roster-active');
-  box.classList.add('sl-day-roster-detail-open');detail.hidden=false;
-  cards[i].tabIndex=-1;cards[i].focus({preventScroll:true});
-  detail.scrollIntoView?.({block:'start'});
+  title.textContent=names[i];reflectApproval();
+  if(!detail.open){if(detail.showModal)detail.showModal();else detail.setAttribute('open','')}
+  body.scrollTop=0;back.focus({preventScroll:true});
   return true;
  }
+ function approvalTicket(i){return selected===i&&detail.open?openToken:null}
+ function approved(i,ticket){
+  if(ticket===null||approvalTicket(i)!==ticket)return;
+  const status=rows[i].save?.dataset.saved;
+  if(status==='saved')close();
+  else if(status==='queued')queuedApproval={i,token:ticket};
+ }
  back.addEventListener('click',()=>close());
+ cancel.addEventListener('click',()=>close());
+ approve.addEventListener('click',()=>rows[selected]?.saveButton?.click());
+ detail.addEventListener('cancel',event=>{event.preventDefault();close()});
+ detail.addEventListener('close',()=>{if(!detail.open&&selected>=0)close()});
+ // Enter in a student's input must not submit the whole circle behind the dialog.
+ detail.addEventListener('click',event=>{if(event.target.closest?.('[data-return-to-video]'))close(false)},true);
+ form.addEventListener('submit',event=>{
+  if(!detail.open)return;
+  event.preventDefault();event.stopImmediatePropagation();
+ },true);
  wrap.closest('.sl-data')?._sanabilDayRoster?.dispose();
  box.classList.add('sl-day-roster-mounted');
  const byCard=new Map(cards.map((card,i)=>[card,i]));
  const updates=new MutationObserver(records=>{
   const pending=new Set();
   for(const item of records){
-   const i=byCard.get(item.target.closest?.('.sl-student-card'));
+   const element=item.target.nodeType===3?item.target.parentElement:item.target;
+   const i=byCard.get(element?.closest?.('.sl-student-card'));
    if(i!==undefined)pending.add(i);
   }
   for(const i of pending)refresh(i);
  });
- updates.observe(grid,{subtree:true,attributes:true,attributeFilter:['data-saved','data-attendance']});
+ updates.observe(grid,{subtree:true,attributes:true,childList:true,characterData:true,attributeFilter:['data-saved','data-attendance','disabled','hidden']});
  const lifecycle=new MutationObserver(()=>{if(!wrap.isConnected)dispose()});
  lifecycle.observe(document.body,{subtree:true,childList:true});
  function dispose(){
-  updates.disconnect();lifecycle.disconnect();
-  if(box._sanabilDayRoster===api){delete box._sanabilDayRoster;box.classList.remove('sl-day-roster-mounted','sl-day-roster-detail-open')}
+  updates.disconnect();lifecycle.disconnect();close(false);
+  if(box._sanabilDayRoster===api){delete box._sanabilDayRoster;box.classList.remove('sl-day-roster-mounted')}
  }
- const api={open,reflectSearch,dispose};box._sanabilDayRoster=api;
+ const api={open,reflectSearch,approvalTicket,approved,dispose,
+  leave:i=>{if(selected===i)close(false)}};box._sanabilDayRoster=api;
  cards.forEach((_,i)=>refresh(i));return api;
 }
 
@@ -2454,7 +2513,10 @@ async function outcomesPage(root){
   pendingAttendanceNotice.textContent='جميع الطلاب حاضرون افتراضيًا في الواجهة؛ لا يُثبت حضورهم في الخادم إلا عند حفظ التحضير أو حصيلة الطالب. غيّر حالات الاستثناء قبل الاعتماد.';
   box.querySelector('.sl-bulkbar')?.append(pendingAttendanceNotice);
   students.forEach((s,i)=>{
-    action(box,box.querySelector('[data-action="student-plan-'+i+'"]'),()=>root._openTeacherTool?root._openTeacherTool('plans',s.studentId):navigateView('plans'));
+    action(box,box.querySelector('[data-action="student-plan-'+i+'"]'),()=>{
+      box._sanabilDayRoster?.leave(i);
+      return root._openTeacherTool?root._openTeacherTool('plans',s.studentId):navigateView('plans');
+    });
     const nomination=box.querySelector('[data-action="nominate-'+i+'"]');
     if(nomination)action(box,nomination,async()=>{const panel=modal('ترشيح الطالب '+s.fullName+' للاختبار');await requestPanel(panel,{studentId:s.studentId,onCreated:()=>msg(box,'تم تسجيل ترشيح '+s.fullName+' للاختبار وسيصل لمشرف المجمع في سنابل الوحي.')})});
     const status=box.querySelector('[data-save-status="'+i+'"]');if(!status)return;
@@ -2651,7 +2713,13 @@ async function outcomesPage(root){
     studentSaves.set(i,pending);
     try{return await pending}finally{if(studentSaves.get(i)===pending)studentSaves.delete(i)}
   };
-  students.forEach((s,i)=>action(box,box.querySelector('[data-action="save-student-'+i+'"]'),()=>saveOneStudent(i)));
+  students.forEach((s,i)=>action(box,box.querySelector('[data-action="save-student-'+i+'"]'),async()=>{
+    const roster=box._sanabilDayRoster;
+    const ticket=roster?.approvalTicket(i);
+    const result=await saveOneStudent(i);
+    roster?.approved(i,ticket);
+    return result;
+  }));
   // Debounce each edited student, and use the exact existing guarded write/readback.
   // Never upload provisional 'all excellent' grades before teacher verification.
   const autoTimers=new Map(),autoPending=new Set(),autoInFlight=new Set(),saveErrors=new Map();
