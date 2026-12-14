@@ -505,6 +505,7 @@ function mount(box,{cards,names,ids=[]}={}){
    const searchBox=box.querySelector('#sl-outcome-search-input');
    if(searchBox){searchBox.value='';searchBox.dispatchEvent(new Event('input',{bubbles:true}))}
   }
+  if(box._sanabilDayRoster?.open(index))return true;
   card.scrollIntoView({behavior:'smooth',block:'start'});
   card.focus({preventScroll:true});
   return true;

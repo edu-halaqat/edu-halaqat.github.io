@@ -1,6 +1,6 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261102-review-integrity1';
+window.__SanabilLiveBuild='20261214-day-roster1';
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
   try{localStorage.setItem(THEME_KEY,dark?'dark':'light')}catch{}};
@@ -1429,7 +1429,118 @@ async function studentsPage(root){
 
 /* Local-only filtering of the current outcome session. Never fetch, remove,
    reorder or re-render student cards while the teacher enters unsaved grades. */
-function installOutcomeStudentSearch(box,names,initialValue='',onChange=null,studentIds=[]){
+/* Presentation only: the original detail nodes stay in their form, with the same
+   handlers, values, validation, and guarded save/movement paths. */
+function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
+ if(!cards.length)return null;
+ const form=grid.closest('.sl-outcome-session');
+ if(!form)return null;
+ const make=(tag,cls,label)=>{
+  const e=document.createElement(tag);if(cls)e.className=cls;if(label)e.textContent=label;
+  if(tag==='button')e.type='button';return e;
+ };
+ const wrap=make('section','sl-day-roster');
+ wrap.dir='rtl';wrap.setAttribute('aria-label','سجل اليوم');
+ const head=make('div','sl-day-roster-head');
+ const heading=make('div','');
+ heading.append(make('h3','','سجل اليوم'),make('p','','طلاب اليوم · اختر طالبًا لفتح حصيلته في صفحة واحدة.'));
+ const views=make('div','sl-day-roster-views');
+ views.setAttribute('role','group');views.setAttribute('aria-label','طريقة عرض طلاب اليوم');
+ const tiles=make('button','button button-soft','بطاقات'),list=make('button','button button-soft','قائمة');
+ views.append(tiles,list);head.append(heading,views);
+ const deck=make('div','sl-day-roster-deck');deck.setAttribute('role','list');
+ const empty=make('p','sl-day-roster-empty','لا يوجد طالب مطابق للبحث.');empty.hidden=true;
+ const detail=make('div','sl-day-roster-detail');
+ detail.hidden=true;
+ const back=make('button','button button-soft','↱ العودة إلى سجل اليوم');
+ detail.append(back);
+ search.before(wrap);
+ wrap.append(head,search,deck,empty);form.before(detail);
+ grid.classList.add('sl-day-roster-grid');
+ let selected=-1;
+ const labels={saved:'محفوظة',draft:'مسودة',queued:'بانتظار المزامنة',saving:'جارٍ الحفظ'};
+ const tones={present:'حاضر',late:'متأخر',excused:'مستأذن',absent:'غائب'};
+ const rows=cards.map((card,i)=>{
+  const row=make('div','sl-day-roster-row');row.setAttribute('role','listitem');
+  const button=make('button','sl-day-roster-open');
+  const identity=make('span','sl-day-roster-identity');
+  identity.append(make('strong','',names[i]),make('small','','فتح الحصيلة'));
+  const status=make('span','sl-day-roster-status');
+  button.append(identity,status);row.append(button);deck.append(row);
+  button.addEventListener('click',()=>open(i));
+  return {row,button,status,save:card.querySelector('[data-save-status]')};
+ });
+ function mode(value,persist=false){
+  value=value==='list'?'list':'cards';deck.dataset.view=value;
+  tiles.setAttribute('aria-pressed',String(value==='cards'));
+  list.setAttribute('aria-pressed',String(value==='list'));
+  if(persist)try{localStorage.setItem(preferenceKey,value)}catch{}
+ }
+ let preferred='';try{preferred=localStorage.getItem(preferenceKey)}catch{}
+ mode(preferred);
+ tiles.addEventListener('click',()=>mode('cards',true));
+ list.addEventListener('click',()=>mode('list',true));
+ function refresh(i){
+  const {status,save}=rows[i],mark=save?.dataset.saved;
+  const att=cards[i].dataset.attendance;
+  status.dataset.mark=mark||'new';
+  status.textContent=[labels[mark]||'لم تُسجّل',
+   (mark||att!=='present')?tones[att]:null].filter(Boolean).join(' · ');
+ }
+ function reflectSearch(){
+  let n=0;
+  rows.forEach(({row},i)=>{row.hidden=cards[i].hidden;if(!row.hidden)n++});
+  empty.hidden=n!==0;
+  if(selected>=0&&cards[selected].hidden)close(false);
+ }
+ function close(focus=true){
+  const previous=selected;
+  cards[previous]?.classList.remove('sl-day-roster-active');
+  selected=-1;box.classList.remove('sl-day-roster-detail-open');
+  detail.hidden=true;
+  if(focus&&previous>=0){
+   const button=rows[previous].button;
+   button.focus({preventScroll:true});button.scrollIntoView?.({block:'nearest'});
+  }
+ }
+ function open(i){
+  if(!wrap.isConnected||!Number.isInteger(i)||!cards[i])return false;
+  const input=search.querySelector('input');
+  if(cards[i].hidden&&input?.value){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}))}
+  if(cards[i].hidden)return false;
+  if(box.classList.contains('sl-quick-mode'))box.querySelector('.sl-quick-mode-toggle')?.click();
+  if(box.classList.contains('sl-quick-mode'))return false;
+  cards[selected]?.classList.remove('sl-day-roster-active');
+  selected=i;cards[i].classList.add('sl-day-roster-active');
+  box.classList.add('sl-day-roster-detail-open');detail.hidden=false;
+  cards[i].tabIndex=-1;cards[i].focus({preventScroll:true});
+  detail.scrollIntoView?.({block:'start'});
+  return true;
+ }
+ back.addEventListener('click',()=>close());
+ wrap.closest('.sl-data')?._sanabilDayRoster?.dispose();
+ box.classList.add('sl-day-roster-mounted');
+ const byCard=new Map(cards.map((card,i)=>[card,i]));
+ const updates=new MutationObserver(records=>{
+  const pending=new Set();
+  for(const item of records){
+   const i=byCard.get(item.target.closest?.('.sl-student-card'));
+   if(i!==undefined)pending.add(i);
+  }
+  for(const i of pending)refresh(i);
+ });
+ updates.observe(grid,{subtree:true,attributes:true,attributeFilter:['data-saved','data-attendance']});
+ const lifecycle=new MutationObserver(()=>{if(!wrap.isConnected)dispose()});
+ lifecycle.observe(document.body,{subtree:true,childList:true});
+ function dispose(){
+  updates.disconnect();lifecycle.disconnect();
+  if(box._sanabilDayRoster===api){delete box._sanabilDayRoster;box.classList.remove('sl-day-roster-mounted','sl-day-roster-detail-open')}
+ }
+ const api={open,reflectSearch,dispose};box._sanabilDayRoster=api;
+ cards.forEach((_,i)=>refresh(i));return api;
+}
+
+function installOutcomeStudentSearch(box,names,initialValue='',onChange=null,studentIds=[],dailyRosterKey=''){
  const grid=box.querySelector('.sl-student-grid');
  if(!grid||!names?.length)return;
  const cards=[...grid.children].filter(el=>el.classList?.contains('sl-student-card'));
@@ -1452,6 +1563,8 @@ function installOutcomeStudentSearch(box,names,initialValue='',onChange=null,stu
  grid.id='sl-outcome-student-grid';
  const mount=grid.closest('form')||grid;
  mount.parentElement.insertBefore(search,mount);
+ const roster=dailyRosterKey&&box.closest('[data-teacher-view]')?.dataset.teacherView!=='fast'
+  ?mountDailyRoster(box,grid,cards,names,search,dailyRosterKey):null;
  const input=search.querySelector('input'),clear=search.querySelector('[data-outcome-search-clear]'),
    counter=search.querySelector('[data-outcome-search-count]');
  // Independent floating controls remain in reach while the teacher scrolls.
@@ -1498,7 +1611,7 @@ function installOutcomeStudentSearch(box,names,initialValue='',onChange=null,stu
   if(removed)return;
   if(!grid.isConnected||document.querySelector('.login-shell')){cleanup();return}
   const visible=visibleCards(),n=visible.length,index=currentPosition(visible);
-  navigation.hidden=!n;
+  navigation.hidden=!!roster||!n;
   if(!n)return;
   const position=index<0?0:index+1;
   count.textContent=position+' / '+n;
@@ -1563,6 +1676,7 @@ function installOutcomeStudentSearch(box,names,initialValue='',onChange=null,stu
      card.hidden=!match;
      if(match)visible++;
    });
+   roster?.reflectSearch();
    clear.disabled=!value;
    if(!cards[activeCard]||cards[activeCard].hidden){activeCard=-1;movingUntil=0}
    updateFloatingStatus();
@@ -1578,7 +1692,7 @@ function installOutcomeStudentSearch(box,names,initialValue='',onChange=null,stu
   const card=cards.find(c=>c.dataset.outcomeStudentId===pending);
   if(card){
    delete box.closest('.sl-content').dataset.videoOutcomeTarget;
-   setTimeout(()=>{if(card.isConnected){card.scrollIntoView({behavior:'smooth',block:'start'});card.focus({preventScroll:true})}},0);
+   setTimeout(()=>{if(card.isConnected&&!roster?.open(cards.indexOf(card))){card.scrollIntoView({behavior:'smooth',block:'start'});card.focus({preventScroll:true})}},0);
   }
  }
  if(window.SanabilVoice?.mount)window.SanabilVoice.mount(box,{cards,names,ids:studentIds});
@@ -2331,7 +2445,7 @@ async function outcomesPage(root){
   addDayToolbar(box);
   attachStudentDayKindControls(box,students,dayData,{circle,date,reload:reloadDay,
     hasDrafts:()=>Object.keys(drafts).length>0});
-  installOutcomeStudentSearch(box,students.map(s=>s.fullName),studentSearchText,value=>{studentSearchText=value},students.map(s=>s.studentId));
+  installOutcomeStudentSearch(box,students.map(s=>s.fullName),studentSearchText,value=>{studentSearchText=value},students.map(s=>s.studentId),'sanabil_daily_roster_view_v1:'+activeUserId);
   const form=box.querySelector('form');
   // A checked appearance is an editable default, not a server-side attendance record.
   // Opening a session performs NO attendance write.
@@ -2553,7 +2667,7 @@ async function outcomesPage(root){
   issuePanel.append(issueTitle,issueList);
   box.querySelector('.sl-outcome-savebar')?.prepend(issuePanel);
   const showStudent=i=>{
-    const found=box._sanabilQuick?.showDetailed?.(i);
+    const found=box._sanabilDayRoster?.open(i)||box._sanabilQuick?.showDetailed?.(i);
     const card=box.querySelector('[data-student-card="'+i+'"]');
     if(!found&&card){
       if(box.classList.contains('sl-quick-mode'))box.querySelector('.sl-quick-mode-toggle')?.click();
@@ -2665,6 +2779,7 @@ async function outcomesPage(root){
       reloadDay();
     }
   });
+  if(box._sanabilDayRoster&&box.classList.contains('sl-quick-mode'))box.querySelector('.sl-quick-mode-toggle')?.click();
   // Teacher shortcuts are explicitly selected; no learner is ever advanced automatically.
   window.SanabilTeacherProductivity?.mount?.({
     box,circle,date,teacherId:activeUserId,students,readOnly
