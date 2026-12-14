@@ -1768,3 +1768,56 @@ html[data-sanabil-theme="dark"] .sl-live .sl-outcome-session .sl-day-roster-dial
  .sl-live .sl-day-outcome-feedback:not(:empty){flex-basis:100%}
  .sl-live .sl-day-outcome-feedback:empty{display:none}
 }
+
+/* Compact controls in the daily roster only. The original outcome form stays live. */
+.sl-live .sl-day-roster-size-steps {display:inline-grid;grid-template-columns:auto minmax(3rem,auto) auto;align-items:center;gap:.2rem}
+.sl-live .sl-day-roster-size-steps button {min-width:44px;min-height:44px;padding:0!important;font-size:1.2rem!important}
+.sl-live .sl-day-roster-size-value {text-align:center;white-space:nowrap}
+.sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="compact"] {grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}
+.sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="compact"] .sl-day-roster-open{padding:.4rem;min-height:4.5rem}
+.sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="compact"] .sl-day-roster-identity strong{font-size:.76rem;line-height:1.3}
+.sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="compact"] .sl-day-roster-identity small{font-size:.64rem}
+.sl-live .sl-day-roster-dialog .sl-att-grid:not([hidden]) {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:clamp(3px,1vw,8px)!important;margin-block:.25rem .45rem!important}
+.sl-live .sl-day-roster-dialog .sl-att-grid:not([hidden]) button {padding:3px 1px!important;min-height:40px;min-width:0!important;font-size:clamp(.72rem,2.2vw,.9rem)!important;white-space:nowrap}
+.sl-live .sl-day-roster-dialog .sl-student-tools .sl-student-day-kind {margin-block:.4rem}
+@media(max-width:600px) {
+ .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="compact"] {grid-template-columns:repeat(4,minmax(0,1fr));gap:.27rem}
+ .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="compact"] .sl-day-roster-open{padding:.28rem}
+ .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="compact"] .sl-day-roster-status{font-size:.64rem;padding:.15rem .18rem}
+ .sl-live .sl-day-roster-dialog .sl-day-outcome-header {padding:.35rem .6rem}
+ .sl-live .sl-day-roster-dialog .sl-day-outcome-footer {row-gap:.2rem;padding-top:.3rem}
+}
+@media(max-width:359px){
+ .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="compact"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:360px) and (max-width:700px) {
+ .sl-live .sl-day-roster-dialog .sl-track .sl-grade-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ .sl-live .sl-day-roster-dialog .sl-track .sl-grade-grid button{
+  white-space:normal;font-size:.67rem!important;min-height:34px!important;
+ }
+}
+/* Two sizes below compact. Shorten the visible label, never the underlying
+   student identity, so the smallest layouts remain legible and selectable. */
+.sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="dense"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,7.2rem),1fr))}
+.sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="micro"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr))}
+.sl-live .sl-day-roster-deck[data-view="cards"]:is([data-card-size="dense"],[data-card-size="micro"]) .sl-day-roster-open{
+ display:grid;grid-template-rows:1fr auto;align-items:start;min-height:3.6rem;min-width:0;padding:.22rem;gap:.12rem
+}
+.sl-live .sl-day-roster-deck[data-view="cards"]:is([data-card-size="dense"],[data-card-size="micro"]) .sl-day-roster-identity{min-width:0;max-width:100%}
+.sl-live .sl-day-roster-deck[data-view="cards"]:is([data-card-size="dense"],[data-card-size="micro"]) .sl-day-roster-identity strong{
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:.73rem;line-height:1.22
+}
+.sl-live .sl-day-roster-deck[data-view="cards"]:is([data-card-size="dense"],[data-card-size="micro"]) .sl-day-roster-identity small{display:none}
+.sl-live .sl-day-roster-deck[data-view="cards"]:is([data-card-size="dense"],[data-card-size="micro"]) .sl-day-roster-status{
+ display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.64rem;padding:.1rem .16rem
+}
+@media(max-width:600px){
+ .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="dense"]{grid-template-columns:repeat(5,minmax(0,1fr));gap:.23rem}
+ .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="micro"]{grid-template-columns:repeat(6,minmax(0,1fr));gap:.2rem}
+}
+@media(max-width:379px){
+ .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="dense"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="micro"]{grid-template-columns:repeat(5,minmax(0,1fr))}
+}

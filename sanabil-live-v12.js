@@ -1,6 +1,6 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261214-day-dialog1';
+window.__SanabilLiveBuild='20261215-day-density1';
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
   try{localStorage.setItem(THEME_KEY,dark?'dark':'light')}catch{}};
@@ -1448,12 +1448,15 @@ function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
  const views=make('div','sl-day-roster-views');
  views.setAttribute('role','group');views.setAttribute('aria-label','طريقة عرض طلاب اليوم');
  const tiles=make('button','button button-soft','بطاقات'),list=make('button','button button-soft','قائمة');
- const sizeLabel=make('label','sl-day-roster-size','حجم البطاقات');
- const size=make('select','');
- for(const [key,label] of [['small','صغير · طلاب أكثر'],['medium','متوسط'],['large','كبير']]){
-  const option=make('option','',label);option.value=key;size.append(option);
- }
- sizeLabel.append(size);views.append(tiles,list);controls.append(views,sizeLabel);head.append(heading,controls);
+ const sizeLabel=make('div','sl-day-roster-size');
+ sizeLabel.setAttribute('role','group');sizeLabel.setAttribute('aria-label','حجم البطاقات');
+ const sizeTitle=make('span','','حجم البطاقات');
+ const steps=make('div','sl-day-roster-size-steps');
+ const shrink=make('button','button button-soft','−'),grow=make('button','button button-soft','+');
+ shrink.setAttribute('aria-label','تصغير البطاقات');grow.setAttribute('aria-label','تكبير البطاقات');
+ const sizeText=make('span','sl-day-roster-size-value');sizeText.setAttribute('role','status');
+ steps.append(shrink,sizeText,grow);sizeLabel.append(sizeTitle,steps);
+ views.append(tiles,list);controls.append(views,sizeLabel);head.append(heading,controls);
  const deck=make('div','sl-day-roster-deck');deck.setAttribute('role','list');
  const empty=make('p','sl-day-roster-empty','لا يوجد طالب مطابق للبحث.');empty.hidden=true;
  const detail=make('dialog','sl-day-roster-dialog');
@@ -1476,8 +1479,21 @@ function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
  const labels={saved:'محفوظة',draft:'مسودة',queued:'بانتظار المزامنة',saving:'جارٍ الحفظ'};
  const tones={present:'حاضر',late:'متأخر',excused:'مستأذن',absent:'غائب'};
  const rows=cards.map((card,i)=>{
+  // Move the live controls without rebuilding or dropping their existing listeners.
+  const dayControls=card.querySelector('.sl-student-day-kind');
+  if(dayControls){
+   let tools=card.querySelector('.sl-student-tools');
+   if(!tools||tools.closest('[hidden]')){
+    tools=make('details','sl-student-tools sl-day-extra-tools');
+    tools.append(make('summary','','أدوات الطالب'));
+    card.append(tools);
+   }
+   tools.querySelector('summary').after(dayControls);
+  }
   const row=make('div','sl-day-roster-row');row.setAttribute('role','listitem');
   const button=make('button','sl-day-roster-open');
+  button.setAttribute('aria-label',names[i]+' · فتح الحصيلة');
+  button.title=names[i];
   const identity=make('span','sl-day-roster-identity');
   identity.append(make('strong','',names[i]),make('small','','فتح الحصيلة'));
   const status=make('span','sl-day-roster-status');
@@ -1496,14 +1512,19 @@ function mountDailyRoster(box,grid,cards,names,search,preferenceKey){
  let preferred='';try{preferred=localStorage.getItem(preferenceKey)}catch{}
  mode(preferred);
  const sizeKey=preferenceKey+':size';
+ const sizes=['micro','dense','compact','small','medium','large'];
+ const sizeNames=['الأدق','أدق','أصغر','صغير','متوسط','كبير'];
+ let sizeIndex=3;
  function resize(value,persist=false){
-  value=['small','medium','large'].includes(value)?value:'small';
-  size.value=value;deck.dataset.cardSize=value;
+  sizeIndex=sizes.includes(value)?sizes.indexOf(value):3;
+  value=sizes[sizeIndex];sizeText.textContent=sizeNames[sizeIndex];deck.dataset.cardSize=value;
+  shrink.disabled=sizeIndex===0;grow.disabled=sizeIndex===sizes.length-1;
   if(persist)try{localStorage.setItem(sizeKey,value)}catch{}
  }
  let preferredSize='';try{preferredSize=localStorage.getItem(sizeKey)}catch{}
  resize(preferredSize);
- size.addEventListener('change',()=>resize(size.value,true));
+ shrink.addEventListener('click',()=>resize(sizes[Math.max(0,sizeIndex-1)],true));
+ grow.addEventListener('click',()=>resize(sizes[Math.min(sizes.length-1,sizeIndex+1)],true));
  tiles.addEventListener('click',()=>mode('cards',true));
  list.addEventListener('click',()=>mode('list',true));
  function refresh(i){
