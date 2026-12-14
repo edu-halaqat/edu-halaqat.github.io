@@ -24,7 +24,7 @@ let count=0;
    box.querySelector('form').onsubmit=e=>{e.preventDefault();writes++};
    for(const [i,name] of names.entries()){
     const card=document.createElement('article');card.className='sl-student-card';card.dataset.studentCard=i;card.dataset.attendance='present';
-    const tracks=['الحفظ الجديد','المراجعة الصغرى','المراجعة الكبرى'].map(heading=>'<section class="sl-track"><div class="sl-track-head"><div class="sl-lesson-summary"><b>'+heading+'</b><p>من سورة آل عمران إلى سورة النساء</p></div><div class="sl-lesson-tools"><button type="button">فتح المصحف</button><button type="button">تعديل المقرر</button></div></div><div class="sl-grade-grid"><button type="button">جيد جدًا</button></div><div class="sl-metric-counter"><span class="sl-metric-title">الشكوك</span><div class="sl-metric-buttons"><button type="button">−</button><output>٠</output><button type="button">+</button></div></div></section>').join('');
+    const tracks=['الحفظ الجديد','المراجعة الصغرى','المراجعة الكبرى'].map(heading=>'<section class="sl-track"><div class="sl-track-head"><div class="sl-lesson-summary"><b>'+heading+'</b><p>من سورة آل عمران إلى سورة النساء</p></div><div class="sl-lesson-tools"><button type="button">فتح المصحف</button><button type="button">تعديل المقرر</button></div></div><div class="sl-grade-grid"><button type="button">جيد جدًا</button></div><div class="sl-metric-counter"><span class="sl-metric-title">الشكوك</span><div class="sl-metric-buttons"><button type="button">−</button><input type="number" data-metric-count value="0"><button type="button">+</button></div></div></section>').join('');
     card.innerHTML='<header><h4></h4></header><div class="sl-tracks">'+tracks+'</div><input name="note'+i+'"><button type="button" class="save" data-action="save-student-'+i+'">حفظ الحصيلة</button><small data-save-status></small>';
     card.querySelector('h4').textContent=name;
     card.querySelector('.save').onclick=()=>{
@@ -76,14 +76,18 @@ let count=0;
    assert.equal(new Set(trackLayout.map(t=>t.top)).size,1,'three assignments share one row at '+width);
    assert.equal(new Set(trackLayout.map(t=>t.left)).size,3);
    assert(trackLayout.every(t=>t.fits),'no card horizontal overflow at '+width);
-   await cards.nth(1).locator('input').press('Enter');
+   const metricsFit=await cards.nth(1).locator('.sl-metric-buttons').evaluateAll(groups=>groups.every(g=>{
+    const box=g.getBoundingClientRect();return [...g.children].every(c=>{const b=c.getBoundingClientRect();return b.left>=box.left-1&&b.right<=box.right+1});
+   }));
+   assert(metricsFit,'all counter controls fit within their own track at '+width);
+   await cards.nth(1).locator('[name="note1"]').press('Enter');
    assert.equal(await page.evaluate(()=>writes),0,'Enter in dialog cannot submit the circle');
    assert.equal(await page.locator('[data-student-card]:visible').count(),1);
-   await cards.nth(1).locator('input').fill('مسودة محلية لمعلم تجريبي');
+   await cards.nth(1).locator('[name="note1"]').fill('مسودة محلية لمعلم تجريبي');
    await back.click();
    assert.equal(await page.locator('.sl-day-roster-open:visible').count(),1);
    await page.locator('.sl-day-roster-open:visible').click();
-   assert.equal(await cards.nth(1).locator('input').inputValue(),'مسودة محلية لمعلم تجريبي');
+   assert.equal(await cards.nth(1).locator('[name="note1"]').inputValue(),'مسودة محلية لمعلم تجريبي');
    assert(await cards.nth(1).evaluate(el=>el===original[1]&&el.closest('form')!==null));
    await page.evaluate(()=>{window.mockResult='draft'});
    await approve.click();

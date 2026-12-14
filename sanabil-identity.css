@@ -1753,7 +1753,15 @@ html[data-sanabil-theme="dark"] .sl-live .sl-outcome-session .sl-day-roster-dial
   font-size:.73rem!important;line-height:1.3!important;min-height:32px!important;padding:4px 2px!important;
  }
  .sl-live .sl-day-roster-dialog .sl-track .sl-metric-counter{padding:3px!important}
- .sl-live .sl-day-roster-dialog .sl-track .sl-metric-buttons{gap:2px!important}
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track .sl-metric-buttons{
+  grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr)!important;gap:2px!important;
+ }
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track .sl-metric-buttons button{
+  min-width:0!important;font-size:1rem!important;
+ }
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track .sl-metric-buttons input[data-metric-count]{
+  font-size:.85rem!important;padding:0!important;
+ }
  .sl-live .sl-day-roster-dialog .sl-track .sl-metric-title{font-size:.7rem!important;line-height:1.3!important}
  .sl-live .sl-day-roster-dialog .sl-track .sl-metric-value{min-width:0!important;padding-inline:0!important}
  .sl-live .sl-day-outcome-footer{justify-content:flex-end;padding-inline:.55rem}
