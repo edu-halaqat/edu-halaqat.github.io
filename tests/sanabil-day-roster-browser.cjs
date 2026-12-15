@@ -24,7 +24,7 @@ let count=0;
    box.querySelector('form').onsubmit=e=>{e.preventDefault();writes++};
    for(const [i,name] of names.entries()){
     const card=document.createElement('article');card.className='sl-student-card';card.dataset.studentCard=i;card.dataset.attendance='present';
-    const tracks=['الحفظ الجديد','المراجعة الصغرى','المراجعة الكبرى'].map(heading=>'<section class="sl-track"><div class="sl-track-head"><div class="sl-lesson-summary"><b>'+heading+'</b><p>من سورة آل عمران إلى سورة النساء</p></div><div class="sl-lesson-tools"><button type="button">فتح المصحف</button><button type="button">تعديل المقرر</button></div></div><div class="sl-grade-grid"><button type="button">ممتاز</button><button type="button">جيد جدًا</button><button type="button">جيد</button><button type="button">لم يسمع</button><button type="button">لم يحفظ</button></div><div class="sl-metric-counter"><span class="sl-metric-title">الشكوك</span><div class="sl-metric-buttons"><button type="button">−</button><input type="number" data-metric-count value="0"><button type="button">+</button></div></div></section>').join('');
+    const tracks=['الحفظ الجديد','المراجعة الصغرى','المراجعة الكبرى'].map(heading=>'<section class="sl-track"><div class="sl-track-head"><div class="sl-lesson-summary"><b>'+heading+'</b><p>'+({'الحفظ الجديد':'سورة الفتح، من الآية ١٦ إلى الآية ١٨','المراجعة الصغرى':'من سورة الفتح، الآية ١ إلى سورة الحجرات، الآية ١٨','المراجعة الكبرى':'من سورة الذاريات، الآية ٣١ إلى سورة القمر، الآية ٥٥، مع مراجعة إضافية من سورة الرحمن'}[heading])+'</p></div><div class="sl-lesson-tools"><button type="button">فتح المصحف</button><button type="button">تعديل المقرر</button></div></div><div class="sl-grade-grid"><button type="button">ممتاز</button><button type="button">جيد جدًا</button><button type="button">جيد</button><button type="button">لم يسمع</button><button type="button">لم يحفظ</button></div><div class="sl-metric-counter"><span class="sl-metric-title">الشكوك</span><div class="sl-metric-buttons"><button type="button">−</button><input type="number" data-metric-count value="0"><button type="button">+</button></div></div></section>').join('');
     card.innerHTML='<header><h4></h4></header><div class="sl-tracks">'+tracks+'</div><input name="note'+i+'"><button type="button" class="save" data-action="save-student-'+i+'">حفظ الحصيلة</button><small data-save-status></small>';
     card.querySelector('h4').textContent=name;
     const att=document.createElement('div');att.className='sl-att-grid';
@@ -111,8 +111,9 @@ let count=0;
    await cards.nth(1).getByText('أدوات الطالب',{exact:true}).click();
 
    assert.match(await dialog.getAttribute('aria-labelledby'),/sl-day-outcome-title/);
-   const trackLayout=await cards.nth(1).locator('.sl-track').evaluateAll(tracks=>tracks.map(t=>({top:Math.round(t.getBoundingClientRect().top),left:Math.round(t.getBoundingClientRect().left),fits:t.scrollWidth<=t.clientWidth+1})));
+   const trackLayout=await cards.nth(1).locator('.sl-track').evaluateAll(tracks=>tracks.map(t=>({top:Math.round(t.getBoundingClientRect().top),bottom:Math.round(t.getBoundingClientRect().bottom),left:Math.round(t.getBoundingClientRect().left),fits:t.scrollWidth<=t.clientWidth+1})));
    assert.equal(new Set(trackLayout.map(t=>t.top)).size,1,'three assignments share one row at '+width);
+   assert.equal(new Set(trackLayout.map(t=>t.bottom)).size,1,'track frames have a shared bottom at '+width);
    assert.equal(new Set(trackLayout.map(t=>t.left)).size,3);
    assert(trackLayout.every(t=>t.fits),'no card horizontal overflow at '+width);
    const metricsFit=await cards.nth(1).locator('.sl-metric-buttons').evaluateAll(groups=>groups.every(g=>{

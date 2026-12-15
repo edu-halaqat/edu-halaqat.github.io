@@ -1731,7 +1731,16 @@ html[data-sanabil-theme="dark"] .sl-live .sl-outcome-session .sl-day-roster-dial
 .sl-live .sl-day-roster-dialog [data-save-status] {display:none!important}
 .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks {
  grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:clamp(4px,1vw,12px)!important;
+ align-items:stretch;
 }
+/* Match track frames even when titles and verse ranges wrap differently. */
+.sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks>.sl-track{
+ align-self:stretch;display:flex;flex-direction:column;
+}
+.sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks>.sl-track>.sl-grade-grid{
+ margin-block-start:auto;
+}
+
 @media(max-width:600px){
  .sl-live .sl-day-roster-deck[data-view="cards"]:is([data-card-size="medium"],[data-card-size="large"]){
   grid-template-columns:repeat(2,minmax(0,1fr));
