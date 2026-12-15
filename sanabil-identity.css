@@ -1830,3 +1830,28 @@ html[data-sanabil-theme="dark"] .sl-live .sl-outcome-session .sl-day-roster-dial
  .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="dense"]{grid-template-columns:repeat(4,minmax(0,1fr))}
  .sl-live .sl-day-roster-deck[data-view="cards"][data-card-size="micro"]{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
+
+/* A shared row grid for the same contents in all three daily lesson cards. */
+@supports (grid-template-rows:subgrid) {
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks{row-gap:0!important}
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks>.sl-track{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;grid-row:span 7;container-type:normal;overflow:visible;
+ }
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks>.sl-track>.sl-track-head,
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks>.sl-track>.sl-track-head>.sl-lesson-summary,
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks>.sl-track>.sl-track-head>.sl-lesson-tools{display:contents!important}
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track :is(.sl-lesson-summary>b,.sl-track-head>b){grid-row:1;align-self:start}
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track :is(.sl-lesson-range,.sl-track-head>span){grid-row:2;align-self:start;margin-block:.2em .35em}
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track .sl-lesson-tools :is([data-action^="mushaf-"],.sm-resume){
+  grid-row:3;width:100%;margin-block:0 .22rem;justify-self:stretch;align-self:stretch
+ }
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track .sl-lesson-tools:has(.sm-resume)>[data-action^="mushaf-"]{display:none!important}
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track .sl-lesson-tools [data-action^="adjust-"]{
+  grid-row:4;width:100%;margin-block:0 .25rem;justify-self:stretch;align-self:stretch
+ }
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track>.sl-inline-lesson-editor{grid-row:5;min-width:0}
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-tracks>.sl-track>.sl-grade-grid{
+  grid-row:6;grid-auto-rows:1fr;align-self:stretch;margin-block-start:0;
+ }
+ .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track>.sl-metric-bar{grid-row:7}
+}

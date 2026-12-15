@@ -1,6 +1,6 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261215-mushaf1';
+window.__SanabilLiveBuild='20261215-mushaf2';
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
   try{localStorage.setItem(THEME_KEY,dark?'dark':'light')}catch{}};
@@ -2336,6 +2336,7 @@ async function outcomesPage(root){
     if(typeof d.absenceReason==='string')states[i].absenceReason=d.absenceReason;
     if(typeof d.note==='string')states[i].note=d.note;
     if(Array.isArray(d.mushafMarks))mushafNotes[i].marks=mushaf?.normalize(d.mushafMarks)||[];
+    if(Array.isArray(d.mushafManual))mushafNotes[i].manual=mushaf?.manualKeys(d.mushafManual)||[];
     if(d.ratings&&typeof d.ratings==='object')states[i].ratings={...states[i].ratings,...d.ratings};
     if(d.reviewPlans&&typeof d.reviewPlans==='object')states[i].reviewPlans={...states[i].reviewPlans,...d.reviewPlans};
     if(d.metrics)metrics.set(s.studentId,normalizedMetrics(d.metrics));
@@ -2346,6 +2347,12 @@ async function outcomesPage(root){
   const gradeValue=(st,key)=>key.startsWith('review:')?(st.reviewPlans[key.slice(7)]||''):(st.ratings[key]||'');
   const setGrade=(st,key,value)=>{if(key.startsWith('review:'))st.reviewPlans[key.slice(7)]=value;else st.ratings[key]=value};
   const attButtons=(i,current)=>Object.entries(attendanceAr).map(([id,name])=>`<button type="button" class="sl-choice sl-att-choice ${current===id?'active':''}" data-att-student="${i}" data-att-value="${id}">${esc(name)}</button>`).join('');
+  const recordGradeSource=(i,key,source)=>{
+    if(!source)return;
+    const manual=new Set(mushafNotes[i].manual||[]);
+    if(source==='manual')manual.add(key);else manual.delete(key);
+    mushafNotes[i].manual=mushaf?.manualKeys([...manual])||[];
+  };
   const gradeButtons=(i,key,current)=>gradeItems.map(g=>`<button type="button" class="sl-choice sl-grade-choice ${current===g?'active':''}" data-grade-student="${i}" data-grade-key="${esc(key)}" data-grade-value="${esc(g)}">${esc(g)}</button>`).join('');
   const metricFor=(i,key)=>{
     const m=metrics.get(students[i].studentId)||metricBlank();
@@ -2547,12 +2554,12 @@ async function outcomesPage(root){
     if(drafts[s.studentId]){status.textContent='مسودة محلية لم تُؤكَّد بعد';status.dataset.saved='draft'}
     else if(s.outcomeSavedAt){status.textContent='حصيلة محفوظة ومؤكدة في قاعدة البيانات';status.dataset.saved='saved'}
   });
-  const outcomeNote=(x)=>mushaf?.pack(x.note,['present','late'].includes(x.att)?x.mushafMarks:[])||x.note;
-  const rowData=(s,i)=>{const st=states[i],reviews=(s.reviews||[]).map(a=>({planId:a.planId,name:a.planName||'المراجعة الكبرى',assignment:assignmentText(a),grade:st.reviewPlans[a.planId]||''}));return{att:st.attendance,absenceReason:st.attendance==='absent'?st.absenceReason||'':null,note:val(form,'note'+i),ratings:{memorization:st.ratings.memorization||'',recentReview:st.ratings.recentReview||'',reviewPlans:{...st.reviewPlans}},lesson:assignmentText(s.memorization),recent:assignmentText(s.recentReview),reviews,metrics:metrics.get(s.studentId)||metricBlank(),mushafMarks:mushafNotes[i].marks}};
+  const outcomeNote=(x)=>mushaf?.pack(x.note,['present','late'].includes(x.att)?x.mushafMarks:[],x.mushafManual)||x.note;
+  const rowData=(s,i)=>{const st=states[i],reviews=(s.reviews||[]).map(a=>({planId:a.planId,name:a.planName||'المراجعة الكبرى',assignment:assignmentText(a),grade:st.reviewPlans[a.planId]||''}));return{att:st.attendance,absenceReason:st.attendance==='absent'?st.absenceReason||'':null,note:val(form,'note'+i),ratings:{memorization:st.ratings.memorization||'',recentReview:st.ratings.recentReview||'',reviewPlans:{...st.reviewPlans}},lesson:assignmentText(s.memorization),recent:assignmentText(s.recentReview),reviews,metrics:metrics.get(s.studentId)||metricBlank(),mushafMarks:mushafNotes[i].marks,mushafManual:mushafNotes[i].manual||[]}};
   let scheduleOutcomeAutoSave=()=>{};
   let updateOutcomeIssues=()=>{};
   const persistDraft=(i,{schedule=true}={})=>{const s=students[i],x=rowData(s,i);
-    drafts[s.studentId]={attendance:x.att,absenceReason:x.absenceReason,note:x.note,mushafMarks:x.mushafMarks,ratings:x.ratings,reviewPlans:{...x.ratings.reviewPlans},metrics:normalizedMetrics(x.metrics),updatedAt:new Date().toISOString()};
+    drafts[s.studentId]={attendance:x.att,absenceReason:x.absenceReason,note:x.note,mushafMarks:x.mushafMarks,mushafManual:x.mushafManual,ratings:x.ratings,reviewPlans:{...x.ratings.reviewPlans},metrics:normalizedMetrics(x.metrics),updatedAt:new Date().toISOString()};
     saveDrafts();
     const status=box.querySelector('[data-save-status="'+i+'"]');if(status){status.textContent='غير محفوظ — مسودة على الجهاز';status.dataset.saved='draft';delete status.dataset.operationId}
     if(schedule){saveErrors.delete(i);scheduleOutcomeAutoSave(i)}
@@ -2655,7 +2662,7 @@ async function outcomesPage(root){
     syncCard(i);persistDraft(i);
     if(states[i].attendance==='present'||states[i].attendance==='late')box._sanabilQuick?.seed?.();
   });
-  box.querySelectorAll('[data-grade-student]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.gradeStudent);setGrade(states[i],b.dataset.gradeKey,b.dataset.gradeValue);syncCard(i);persistDraft(i)});
+  box.querySelectorAll('[data-grade-student]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.gradeStudent);setGrade(states[i],b.dataset.gradeKey,b.dataset.gradeValue);recordGradeSource(i,b.dataset.gradeKey,'manual');syncCard(i);persistDraft(i)});
   box.querySelectorAll('[data-metric-step]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.metricStudent),k=b.dataset.metricKey,f=b.dataset.metricField;setMetric(i,k,f,metricInt(metricFor(i,k)[f])+Number(b.dataset.metricStep))});
   box.querySelectorAll('[data-metric-count]').forEach(b=>b.addEventListener('change',()=>setMetric(Number(b.dataset.metricStudent),b.dataset.metricKey,b.dataset.metricField,b.value)));
   form.addEventListener('input',e=>{const m=String(e.target.name||'').match(/^note(\d+)$/);if(m)persistDraft(Number(m[1]))});
@@ -2844,7 +2851,10 @@ async function outcomesPage(root){
   // Quick mode uses the same guarded draft, grading, and server-verified save pipeline.
   window.SanabilQuickOutcomes?.mount?.({
     box,form,students,states,readOnly,activeKind,needsDayAttendance,showCounters,
-    gradeValue,setGrade,metricFor,setMetric,persistDraft,syncCard,
+    gradeValue,setGrade:(state,key,value,source)=>{
+      setGrade(state,key,value);
+      const i=states.indexOf(state);if(i>=0)recordGradeSource(i,key,source);
+    },metricFor,setMetric,persistDraft,syncCard,
     complexId:l.circles.find(c=>c.id===circle)?.complex_id||'',
     sessionDate:date,
     bulkNominate:(!readOnly&&a.roles.includes('teacher'))?ids=>window.SanabilTeacherFastPath?.bulkNominate?.({
@@ -2882,15 +2892,35 @@ async function outcomesPage(root){
     const mushafAssignments=[['m-'+i,s.memorization,'memorization'],['s-'+i,s.recentReview,'recentReview'],...(s.reviews||[]).map((a,j)=>['r-'+i+'-'+j,a,'review:'+a.planId])];
     for(const [id,a,track] of mushafAssignments){
       const btn=box.querySelector(`[data-action="mushaf-${id}"]`);
-      if(btn)action(box,btn,()=>{
+      if(btn)action(box,btn,async()=>{
         if(!mushaf)throw Error('لم يصل تحديث المصحف. حدّث الصفحة وأعد المحاولة.');
         const blocked=()=>readOnly||activeKind(s.studentId)==='test'||!needsDayAttendance(activeKind(s.studentId))||!['present','late'].includes(states[i].attendance);
-        mushaf.open({assignment:a,track,anchor:btn,marks:mushafNotes[i].marks,readOnly:blocked(),onChange:next=>{
+        const quick=box._sanabilQuick;
+        let timer;
+        const policyOk=!blocked()&&typeof quick?.gradeFromMushaf==='function'&&await Promise.race([
+          quick.policyReady,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),5000)})
+        ]).finally(()=>clearTimeout(timer));
+        if(!btn.isConnected)return;
+        const data=mushafNotes[i],manual=()=>((data.manual||[]).includes(track)||gradeValue(states[i],track)==='لم يسمع');
+        const score=marks=>quick.gradeFromMushaf(track,mushaf.countMarks(a,marks,track));
+        const gradeText=()=>{const value=gradeValue(states[i],track);
+          return (!policyOk?'التقدير الحالي: ':manual()?'التقدير اليدوي: ':'التقدير: ')+(value||'غير محدد')
+            +(!policyOk&&!blocked()?' · تعذّر تحميل لائحة المجمع':'');};
+        const refresh=()=>{syncCard(i);quick?.refresh?.(i);persistDraft(i,{schedule:false});};
+        const applyAutoGrade=policyOk?next=>{
           if(blocked())throw Error('التحرير غير متاح لهذه الحصيلة.');
-          const proposed=outcomeNote({att:states[i].attendance,note:val(form,'note'+i),mushafMarks:next});
+          setGrade(states[i],track,score(next));recordGradeSource(i,track,'rubric');refresh();
+        }:undefined;
+        mushaf.open({assignment:a,track,anchor:btn,marks:data.marks,readOnly:blocked(),gradeText,applyAutoGrade,onChange:next=>{
+          if(blocked())throw Error('التحرير غير متاح لهذه الحصيلة.');
+          const proposed=outcomeNote({att:states[i].attendance,note:val(form,'note'+i),mushafMarks:next,mushafManual:data.manual});
           if(proposed.length>12000)throw Error('بلغت الحصيلة الحد المسموح للملاحظات.');
-          mushafNotes[i].marks=next;
-          persistDraft(i,{schedule:false});
+          const prev=mushaf.countMarks(a,data.marks,track),now=mushaf.countMarks(a,next,track);
+          data.marks=next;
+          if(policyOk&&!manual()&&(prev.errors!==now.errors||prev.doubts!==now.doubts)){
+            setGrade(states[i],track,score(next));recordGradeSource(i,track,'rubric');
+          }
+          refresh();
         }});
       });
       const edit=box.querySelector(`[data-action="adjust-${id}"]`);

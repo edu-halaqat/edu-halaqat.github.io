@@ -29,7 +29,7 @@
  function mount(ctx){
   const {box,form,students,states,readOnly,activeKind,needsDayAttendance,gradeValue,setGrade,
    showCounters=true,metricFor,setMetric,persistDraft,syncCard,complexId,sessionDate,bulkDayKind,changeAttendance,bulkNominate}=ctx;
-  let rubric=defaultRubric;
+  let rubric=defaultRubric,policyReady=Promise.resolve(true);
   if(!box?.isConnected||!form||!students?.length)return null;
   // Switching modes must not destroy the original form: the existing guarded
   // handlers, unsaved drafts, and verified save/restore pipeline remain active.
@@ -148,7 +148,7 @@
     for(const {i,key} of planned){
       if(showCounters)for(const [field,value] of [['errors',n[0]],['doubts',n[1]],['tajweed',n[2]]])setMetric(i,key,field,value);
       const final=rating.field.value==='auto'?gradeFor(key,n[0],n[1],rubric):rating.field.value;
-      setGrade(states[i],key,final);store(i);
+      setGrade(states[i],key,final,rating.field.value==='auto'?'rubric':'manual');store(i);
     }
     checked.clear();refreshAll();inform('عُدّلت '+planned.length+' حصيلة للواجب المشترك. التغييرات الأخرى بقيت دون مساس.');
     d.close();
@@ -201,7 +201,7 @@
    if(!bulkMode&&(hasPrior(i)||priorErrors)&&!window.confirm('سيستبدل «ممتاز» التقديرات والأعداد الحالية للواجبات المستحقة. هل تؤكد أنك سمّعت الطالب دون أخطاء أو شكوك؟'))return false;
    for(const t of entries){
     setMetric(i,t.key,'errors',0);setMetric(i,t.key,'doubts',0);setMetric(i,t.key,'tajweed',0);
-    setGrade(states[i],t.key,'ممتاز');
+    setGrade(states[i],t.key,'ممتاز','manual');
    }
    provisional.delete(i);store(i);return true;
   };
@@ -257,7 +257,7 @@
       setMetric(i,selected,field,int(value));
       if(field!=='tajweed'){
        const a=metricFor(i,selected);
-       setGrade(states[i],selected,gradeFor(selected,int(a.errors),int(a.doubts),rubric));
+       setGrade(states[i],selected,gradeFor(selected,int(a.errors),int(a.doubts),rubric),'rubric');
        override=false;
       }
       store(i);render();
@@ -279,7 +279,7 @@
     const grades=el('div','sl-quick-grades');
     const options=selected.startsWith('review:')?['ممتاز','جيد جدًا','جيد','لم يحفظ','لم يسمع']:['ممتاز','جيد جدًا','لم يحفظ','لم يسمع'];
     for(const g of options)grades.append(button(g,()=>{
-     setGrade(states[i],selected,g);override=true;store(i);render()
+     setGrade(states[i],selected,g,'manual');override=true;store(i);render()
     },rating===g?'is-active':''));
     content.append(grades);
     if(override&&showCounters)content.append(el('small','sl-quick-explain','التقدير المحدد يدويًا؛ تعديل الأخطاء أو الشكوك سيعيد حسابه تلقائيًا.'));
@@ -346,11 +346,12 @@
   },true);
   refreshAll();
   if(complexId&&sessionDate&&window.SanabilScoreConfig?.policyForDate){
-   window.SanabilScoreConfig.policyForDate(complexId,sessionDate).then(settings=>{
+   policyReady=window.SanabilScoreConfig.policyForDate(complexId,sessionDate).then(settings=>{
     if(settings&&box.isConnected){rubric=settings;inform('تسري على هذه الجلسة لائحة التقدير الخاصة بالمجمع.');}
-   }).catch(err=>{inform('تعذر تحميل لائحة المجمع؛ لن أغير التقديرات القائمة. '+(err?.message||''));});
+    return true;
+   }).catch(err=>{inform('تعذر تحميل لائحة المجمع؛ لن أغير التقديرات القائمة. '+(err?.message||''));return false;});
   }
-  const entry={refresh,refreshAll,seed:seedPresent,gradeFor,isProvisional:i=>provisional.has(i),
+  const entry={refresh,refreshAll,seed:seedPresent,gradeFor,policyReady,gradeFromMushaf:(key,counts)=>gradeFor(key,counts.errors,counts.doubts,rubric),isProvisional:i=>provisional.has(i),
    showDetailed:i=>{
     switchView(false);
     toggle.textContent='عرض الحصيلة السريعة';

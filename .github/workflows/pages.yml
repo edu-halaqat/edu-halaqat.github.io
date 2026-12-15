@@ -34,6 +34,7 @@ jobs:
           node --check sanabil-live-v12.js
           node tests/sanabil-live-runtime-boot.cjs
           node tests/sanabil-mushaf-unit.cjs
+          node tests/sanabil-mushaf-grading.cjs
           node --check sanabil-complex-staff.js
           node --check sanabil-registry-management.js
           node --check sanabil-v13-enhancements.js
@@ -202,14 +203,15 @@ jobs:
                   js=read(script).decode()
                   assert 'userWhatsAppDialog' in js and expected in js
                   assert 'loadCircleSessionData' in js
-                  if expected == '20261215-mushaf1':
+                  if expected == '20261215-mushaf2':
                       assert 'mushaf.open' in js
-                      assert '/sanabil-mushaf.js?v=1' in html
-                      assert b'window.SanabilMushaf=' in read('/sanabil-mushaf.js?v=1')
+                      assert '/sanabil-mushaf.js?v=20261215-mushaf2' in html
+                      assert b'countMarks' in read('/sanabil-mushaf.js?v=20261215-mushaf2')
+                      assert b'gradeFromMushaf:' in read('/sanabil-quick-outcomes.js?v=20261215-mushaf2')
                       assert '/sanabil-mushaf.css?v=2' in html
                       mush_css=read('/sanabil-mushaf.css?v=2')
-                      assert '/sanabil-identity.css?v=41' in html
-                      assert b'align-self:stretch;display:flex;flex-direction:column' in read('/sanabil-identity.css?v=41')
+                      assert '/sanabil-identity.css?v=42' in html
+                      assert b'grid-template-rows:subgrid;grid-row:span 7' in read('/sanabil-identity.css?v=42')
                       assert b'.sm-word:focus-visible' in mush_css and b'outline:none!important' in mush_css
                       assert all(('data-kind='+kind+'] rect').encode() in mush_css for kind in ('doubt','error','tajweed'))
                       assert b'SanabilMushaf' in read('/guardian.html?verify='+expected)

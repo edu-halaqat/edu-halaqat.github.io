@@ -25,7 +25,9 @@ function pages(rs){
 const inRange=(i,rs)=>i!=null&&rs.some(([lo,hi])=>i>=Math.min(lo,hi)&&i<=Math.max(lo,hi));
 function label(i){let s=starts.length-1;while(s>0&&starts[s]>i)s--;return surahs[s][0]+'، '+ar(i-starts[s]+1)}
 const key=(m)=>[m.track,m.s,m.a,m.w].join(':');
-const valid=m=>m&&typeof m.track==='string'&&/^(?:memorization|recentReview|review:[A-Za-z0-9_-]{1,100})$/u.test(m.track)
+const validTrack=t=>typeof t==='string'&&/^(?:memorization|recentReview|review:[A-Za-z0-9_-]{1,100})$/u.test(t);
+const manualKeys=keys=>Array.isArray(keys)?[...new Set(keys.filter(validTrack))].sort().slice(0,40):[];
+const valid=m=>m&&validTrack(m.track)
  &&ordinal({surahNo:m.s,ayahNo:m.a})!=null&&Number.isInteger(m.s)&&Number.isInteger(m.a)&&Number.isInteger(m.w)&&m.w>=1&&m.w<=150
  &&Object.hasOwn(kinds,m.kind)&&typeof m.word==='string'&&m.word.length<=100&&/^[\p{L}\p{M}\p{Cf}]+$/u.test(m.word);
 const marker='\n\n[علامات المصحف v1]\n';
@@ -36,10 +38,25 @@ function split(note){
  return i<0?{text:note,marks:[]} : extract(note.slice(0,i),note.slice(i+marker.length),note);
 }
 function extract(text,body,original){
- try{const rows=JSON.parse(body);if(Array.isArray(rows)&&rows.every(valid))return {text,marks:normalize(rows)}}catch{}
+ try{
+  const rows=JSON.parse(body);
+  if(Array.isArray(rows)&&rows.every(valid)){
+   const manual=manualKeys(rows.filter(x=>x.manual===true).map(x=>x.track));
+   return {text,marks:normalize(rows),...(manual.length?{manual}:{})};
+  }
+ }catch{}
  return {text:original,marks:[]};
 }
-const pack=(text,marks)=>{const list=normalize(marks);return String(text||'').trim()+(list.length?marker+JSON.stringify(list):'')};
+const pack=(text,marks,manual=[])=>{
+ const list=normalize(marks),keys=manualKeys(manual).filter(k=>list.some(m=>m.track===k));
+ return String(text||'').trim()+(list.length?marker+JSON.stringify(keys.length?list.map(x=>keys.includes(x.track)?{...x,manual:true}:x):list):'');
+};
+function countMarks(assignment,marks,track){
+ const rs=ranges(assignment),out={errors:0,doubts:0,tajweed:0};
+ for(const m of normalize(marks))if(m.track===track&&inRange(ordinal({surahNo:m.s,ayahNo:m.a}),rs))
+  out[{error:'errors',doubt:'doubts',tajweed:'tajweed'}[m.kind]]++;
+ return out;
+}
 const trackName=t=>t==='memorization'?'الحفظ الجديد':t==='recentReview'?'جنب الدرس · المراجعة الصغرى':'المراجعة الكبرى';
 const summary=m=>trackName(m.track)+' · '+surahs[m.s-1][0]+'، الآية '+ar(m.a)+' · '+kinds[m.kind]+' عند «'+m.word+'»';
 const display=note=>{const x=split(note);return [x.text,...x.marks.map(summary)].filter(Boolean).join('\n')};
@@ -70,7 +87,7 @@ async function load(page,signal){
 }
 let current=null;
 const zoomValues=[75,90,100,125,150];
-function open({assignment,track,anchor,marks=[],onChange,readOnly=false}){
+function open({assignment,track,anchor,marks=[],onChange,gradeText,applyAutoGrade,readOnly=false}){
  const rs=ranges(assignment);
  if(!rs.length)throw Error('لم تثبت بداية المقرر ونهايته. تحقّق من المقرر قبل فتح المصحف.');
  current?.close();
@@ -83,7 +100,7 @@ function open({assignment,track,anchor,marks=[],onChange,readOnly=false}){
  const overlay=document.createElementNS(ns,'svg');overlay.setAttribute('aria-label','كلمات المقرر المظلّل');
  sheet.append(art,overlay);frame.append(sheet);
  const status=make('span',null,'sm-status');status.setAttribute('role','status');
- const counter=make('span',null,'sm-counter');const nav=make('div',null,'sm-nav');const pageLabel=make('span');pageLabel.setAttribute('aria-live','polite');
+ const counter=make('span',null,'sm-counter'),rating=make('strong',null,'sm-rated-grade');rating.setAttribute('aria-live','polite');const nav=make('div',null,'sm-nav');const pageLabel=make('span');pageLabel.setAttribute('aria-live','polite');
  const mode=make('select');mode.setAttribute('aria-label','نوع علامة المصحف');
  for(const [value,title] of [['','باللمس'],...Object.entries(kinds),['clear','إزالة العلامة']])mode.add(new Option(title,value));
  const guide=make('p',readOnly?'هذه الجلسة للقراءة فقط.':'لمسة: شك · لمستان: خطأ · الثالثة: إلغاء · ضغط مطوّل: خطأ تجويدي.','sm-guide');
@@ -101,6 +118,12 @@ function open({assignment,track,anchor,marks=[],onChange,readOnly=false}){
  function setZoom(z){zoom=Math.min(zoomValues.length-1,Math.max(0,z));sheet.style.setProperty('--sm-scale',zoomValues[zoom]/100);zm.disabled=zoom===0;zp.disabled=zoom===zoomValues.length-1;}
  const zm=controls('−',()=>setZoom(zoom-1)),zp=controls('+',()=>setZoom(zoom+1));zm.setAttribute('aria-label','تصغير صفحة المصحف');zp.setAttribute('aria-label','تكبير صفحة المصحف');
  nav.append(prev,pageLabel,next,zm,zp);
+ if(gradeText)foot.append(rating);
+ if(applyAutoGrade&&!readOnly)foot.append(controls('احتساب تقدير التسميع',()=>{
+  if(sheet.hidden){status.textContent='افتح صفحة المصحف قبل احتساب التقدير.';return}
+  try{applyAutoGrade([...marked.values()]);counts();status.textContent='التقدير في مسودة الحصيلة. يمكنك تعديله من بطاقة الطالب.'}
+  catch(e){status.textContent=e?.message||'تعذر احتساب التقدير.'}
+ }));
  foot.append(counter,status);
  body.append(nav,guide,frame);d.append(head,body,foot);
  document.body.append(d);current={dialog:d,close};
@@ -111,6 +134,7 @@ function open({assignment,track,anchor,marks=[],onChange,readOnly=false}){
  });
  function counts(){
   const list=[...marked.values()].filter(m=>m.track===track&&inRange(ordinal({surahNo:m.s,ayahNo:m.a}),rs));
+  if(gradeText)rating.textContent=gradeText();
   counter.textContent=Object.entries(kinds).map(([id,title])=>title+' '+ar(list.filter(x=>x.kind===id).length)).join(' · ');
  }
  function paint(group,m,v){
@@ -196,5 +220,5 @@ function open({assignment,track,anchor,marks=[],onChange,readOnly=false}){
  }
  setZoom(zoom);d.showModal();draw();
 }
-window.SanabilMushaf={ranges,pages,ordinal,open,split,pack,display,normalize,summary};
+window.SanabilMushaf={ranges,pages,ordinal,open,split,pack,display,normalize,summary,manualKeys,countMarks};
 })();
