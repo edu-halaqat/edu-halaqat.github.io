@@ -206,7 +206,10 @@ jobs:
                       assert 'mushaf.open' in js
                       assert '/sanabil-mushaf.js?v=1' in html
                       assert b'window.SanabilMushaf=' in read('/sanabil-mushaf.js?v=1')
-                      assert b'.sm-dialog' in read('/sanabil-mushaf.css?v=1')
+                      assert '/sanabil-mushaf.css?v=2' in html
+                      mush_css=read('/sanabil-mushaf.css?v=2')
+                      assert b'.sm-word:focus-visible' in mush_css and b'outline:none!important' in mush_css
+                      assert all(('data-kind='+kind+'] rect').encode() in mush_css for kind in ('doubt','error','tajweed'))
                       assert b'SanabilMushaf' in read('/guardian.html?verify='+expected)
 
                   # Check the actual HTTPS deployment, not the GitHub source,

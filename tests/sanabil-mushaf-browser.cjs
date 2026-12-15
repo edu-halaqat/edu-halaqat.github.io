@@ -30,11 +30,31 @@ const pageURL='http://mushaf-fixture.test/';
    a.equal(await d.locator('.sm-word').count(),(JSON.parse(fs.readFileSync(fixture+'/002.json','utf8')).words.filter(w=>/^2:[2-5]$/.test(w.ayah_key))).length);
    a(await p.locator('#out').evaluate(e=>e.open));
    const first=d.locator('.sm-word').first();
-   const clicked=async()=>first.click();
+   const color=async loc=>loc.evaluate(el=>getComputedStyle(el.querySelector('rect')).fill);
+   const baseFill=await color(first),second=d.locator('.sm-word').nth(1);
+   const noFrame=async()=>first.evaluate(el=>{
+    const s=getComputedStyle(el),rect=getComputedStyle(el.querySelector('rect'));
+    return s.outlineStyle==='none'&&s.boxShadow==='none'&&rect.stroke==='none'&&
+       getComputedStyle(el.querySelector('rect')).webkitTapHighlightColor==='rgba(0, 0, 0, 0)';
+   });
+   const clicked=async()=>width<600?first.tap():first.click();
+   await first.focus();a(await noFrame());
    await clicked();a.equal(await first.getAttribute('data-kind'),'doubt');
+   a.equal(await color(first),'rgb(227, 175, 38)');a(await noFrame());
    await clicked();a.equal(await first.getAttribute('data-kind'),'error');
-   await clicked();a.equal(await first.getAttribute('data-kind'),'');
-   await first.click({delay:650});a.equal(await first.getAttribute('data-kind'),'tajweed');
+   a.equal(await color(first),'rgb(227, 103, 92)');a(await noFrame());
+   await clicked();a.equal(await first.getAttribute('data-kind'),'');a.equal(await color(first),baseFill);
+   if(width<600){
+    await first.scrollIntoViewIfNeeded();
+    const geo=await first.boundingBox(),cx=geo.x+geo.width/2,cy=geo.y+geo.height/2;
+    const cdp=await c.newCDPSession(p);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:cx,y:cy}]});
+    await p.waitForTimeout(680);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   }else await first.click({delay:650});
+   a.equal(await first.getAttribute('data-kind'),'tajweed');a.equal(await color(first),'rgb(164, 134, 218)');
+   a(await noFrame());a.equal(await color(second),baseFill);
+
    a.match(await d.locator('.sm-count'+'er').innerText(),/خطأ تجويدي ١/);
    await d.getByRole('button',{name:'التالية'}).click();await sheet.waitFor();
    a.match(await d.locator('.sm-nav').innerText(),/صفحة ٣/);
