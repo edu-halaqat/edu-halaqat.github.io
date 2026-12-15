@@ -33,6 +33,7 @@ jobs:
           node tests/sanabil-honor-roll.cjs
           node --check sanabil-live-v12.js
           node tests/sanabil-live-runtime-boot.cjs
+          node tests/sanabil-mushaf-unit.cjs
           node --check sanabil-complex-staff.js
           node --check sanabil-registry-management.js
           node --check sanabil-v13-enhancements.js
@@ -201,6 +202,13 @@ jobs:
                   js=read(script).decode()
                   assert 'userWhatsAppDialog' in js and expected in js
                   assert 'loadCircleSessionData' in js
+                  if expected == '20261215-mushaf1':
+                      assert 'mushaf.open' in js
+                      assert '/sanabil-mushaf.js?v=1' in html
+                      assert b'window.SanabilMushaf=' in read('/sanabil-mushaf.js?v=1')
+                      assert b'.sm-dialog' in read('/sanabil-mushaf.css?v=1')
+                      assert b'SanabilMushaf' in read('/guardian.html?verify='+expected)
+
                   # Check the actual HTTPS deployment, not the GitHub source,
                   # for the newly released complex/circle holiday calendar.
                   cal_asset=re.search(r'src="(/sanabil-plan-calendar\.js\?v=[^"]+)"',html)

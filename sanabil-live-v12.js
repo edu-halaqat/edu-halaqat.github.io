@@ -1,6 +1,6 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261215-day-density1';
+window.__SanabilLiveBuild='20261215-mushaf1';
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
   try{localStorage.setItem(THEME_KEY,dark?'dark':'light')}catch{}};
@@ -258,7 +258,7 @@ const readyWhatsApp=(phone,text,popup)=>{
  const url='https://wa.me/'+waPhone(phone)+'?text='+encodeURIComponent(text);panel.querySelector('a').href=url;
  if(popup){try{popup.opener=null;popup.location.replace(url)}catch{try{popup.close()}catch{}}}
 };
-const openMushaf=a=>{const r=a?.from;if(!r?.surahNo)return;const u=new URL('https://jadeerquran.web.app/mushaf.html');u.searchParams.set('surah',r.surahNo);u.searchParams.set('ayah',r.ayahNo||1);if(r.pageNo)u.searchParams.set('page',r.pageNo);window.open(u.toString(),'_blank','noopener,noreferrer')};
+
 const wrapCanvas=(ctx,text,x,y,maxWidth,lineHeight)=>{const words=String(text||'').split(/\s+/);let line='',yy=y;for(const w of words){const test=line?line+' '+w:w;if(ctx.measureText(test).width>maxWidth&&line){ctx.fillText(line,x,yy);yy+=lineHeight;line=w}else line=test}if(line){ctx.fillText(line,x,yy);yy+=lineHeight}return yy};
 
 
@@ -2311,11 +2311,13 @@ async function outcomesPage(root){
     }
     return [s.studentId,m];
   }));
+  const mushaf=window.SanabilMushaf;
+  const mushafNotes=students.map(s=>mushaf?.split(s.notes||s.attendanceNote||'')||{text:s.notes||s.attendanceNote||'',marks:[]});
   const reasonMap=new Map(absences.map(x=>[x.student_id,x.absence_reason||'']));
-  const states=students.map(s=>({
+  const states=students.map((s,i)=>({
     attendance:s.attendanceStatus||(needsDayAttendance(activeKind(s.studentId))?'present':''),
     absenceReason:reasonMap.get(s.studentId)||'',
-    note:s.notes||s.attendanceNote||'',
+    note:mushafNotes[i].text,
     ratings:{memorization:s.memorizationRating||'',recentReview:s.recentReviewRating||''},
     reviewPlans:Object.fromEntries((s.reviews||[]).map(r=>[r.planId,r.rating||'']))
   }));
@@ -2333,6 +2335,7 @@ async function outcomesPage(root){
     if(d.attendance)states[i].attendance=d.attendance;
     if(typeof d.absenceReason==='string')states[i].absenceReason=d.absenceReason;
     if(typeof d.note==='string')states[i].note=d.note;
+    if(Array.isArray(d.mushafMarks))mushafNotes[i].marks=mushaf?.normalize(d.mushafMarks)||[];
     if(d.ratings&&typeof d.ratings==='object')states[i].ratings={...states[i].ratings,...d.ratings};
     if(d.reviewPlans&&typeof d.reviewPlans==='object')states[i].reviewPlans={...states[i].reviewPlans,...d.reviewPlans};
     if(d.metrics)metrics.set(s.studentId,normalizedMetrics(d.metrics));
@@ -2544,11 +2547,12 @@ async function outcomesPage(root){
     if(drafts[s.studentId]){status.textContent='مسودة محلية لم تُؤكَّد بعد';status.dataset.saved='draft'}
     else if(s.outcomeSavedAt){status.textContent='حصيلة محفوظة ومؤكدة في قاعدة البيانات';status.dataset.saved='saved'}
   });
-  const rowData=(s,i)=>{const st=states[i],reviews=(s.reviews||[]).map(a=>({planId:a.planId,name:a.planName||'المراجعة الكبرى',assignment:assignmentText(a),grade:st.reviewPlans[a.planId]||''}));return{att:st.attendance,absenceReason:st.attendance==='absent'?st.absenceReason||'':null,note:val(form,'note'+i),ratings:{memorization:st.ratings.memorization||'',recentReview:st.ratings.recentReview||'',reviewPlans:{...st.reviewPlans}},lesson:assignmentText(s.memorization),recent:assignmentText(s.recentReview),reviews,metrics:metrics.get(s.studentId)||metricBlank()}};
+  const outcomeNote=(x)=>mushaf?.pack(x.note,['present','late'].includes(x.att)?x.mushafMarks:[])||x.note;
+  const rowData=(s,i)=>{const st=states[i],reviews=(s.reviews||[]).map(a=>({planId:a.planId,name:a.planName||'المراجعة الكبرى',assignment:assignmentText(a),grade:st.reviewPlans[a.planId]||''}));return{att:st.attendance,absenceReason:st.attendance==='absent'?st.absenceReason||'':null,note:val(form,'note'+i),ratings:{memorization:st.ratings.memorization||'',recentReview:st.ratings.recentReview||'',reviewPlans:{...st.reviewPlans}},lesson:assignmentText(s.memorization),recent:assignmentText(s.recentReview),reviews,metrics:metrics.get(s.studentId)||metricBlank(),mushafMarks:mushafNotes[i].marks}};
   let scheduleOutcomeAutoSave=()=>{};
   let updateOutcomeIssues=()=>{};
   const persistDraft=(i,{schedule=true}={})=>{const s=students[i],x=rowData(s,i);
-    drafts[s.studentId]={attendance:x.att,absenceReason:x.absenceReason,note:x.note,ratings:x.ratings,reviewPlans:{...x.ratings.reviewPlans},metrics:normalizedMetrics(x.metrics),updatedAt:new Date().toISOString()};
+    drafts[s.studentId]={attendance:x.att,absenceReason:x.absenceReason,note:x.note,mushafMarks:x.mushafMarks,ratings:x.ratings,reviewPlans:{...x.ratings.reviewPlans},metrics:normalizedMetrics(x.metrics),updatedAt:new Date().toISOString()};
     saveDrafts();
     const status=box.querySelector('[data-save-status="'+i+'"]');if(status){status.textContent='غير محفوظ — مسودة على الجهاز';status.dataset.saved='draft';delete status.dataset.operationId}
     if(schedule){saveErrors.delete(i);scheduleOutcomeAutoSave(i)}
@@ -2572,7 +2576,7 @@ async function outcomesPage(root){
   };
   const saveTestReviewStudent=(student,row)=>rpc('save_test_day_reviews_guarded',{
     p_student_id:student.studentId,p_date:date,p_attendance:row.att,
-    p_absence_reason:row.absenceReason,p_notes:row.note,
+    p_absence_reason:row.absenceReason,p_notes:outcomeNote(row),
     p_ratings:testReviewRatings(student,row),p_metrics:testReviewMetrics(student,row)
   });
   // تأكيد مستقل: لا نعتمد رسالة النجاح حتى تعيد قاعدة البيانات التقديرات والعدادات ذاتها.
@@ -2614,7 +2618,7 @@ async function outcomesPage(root){
       if((expected.reviewPlans[key]?.[field]||0)!==(actual.reviewPlans[key]?.[field]||0))
         throw Error('لم يتطابق عدد الأخطاء/الشكوك/التجويد في إحدى المراجعات الكبرى.');
     }
-    if((saved.notes||'').trim()!==(x.note||'').trim())throw Error('لم تُستعد ملاحظة الطالب بالصيغة المحفوظة.');
+    if((saved.notes||'').trim()!==outcomeNote(x).trim())throw Error('لم تُستعد ملاحظة الطالب بالصيغة المحفوظة.');
     if(!saved.outcomeSavedAt)throw Error('لم يُؤكِّد الخادم وقت حفظ الحصيلة.');
     return saved;
   };
@@ -2674,7 +2678,7 @@ async function outcomesPage(root){
     window.SanabilPerformance?.recordActual('save_student_access',performance.now()-accessStarted);
     // ثبِّت المسودة قبل الإرسال حتى لا تضيع إذا اكتمل الحفظ بينما تغيرت الصفحة.
     persistDraft(i,{schedule:false});
-    const payload={studentId:s.studentId,ratings:x.ratings,notes:x.note,attendanceStatus:x.att,attendanceNote:x.note,absenceReason:x.absenceReason,recitationMetrics:normalizedMetrics(x.metrics)};
+    const payload={studentId:s.studentId,ratings:x.ratings,notes:outcomeNote(x),attendanceStatus:x.att,attendanceNote:x.note,absenceReason:x.absenceReason,recitationMetrics:normalizedMetrics(x.metrics)};
     const before=JSON.stringify(drafts[s.studentId]||null);
     const status=box.querySelector('[data-save-status="'+i+'"]');
     const writeStarted=performance.now();
@@ -2875,9 +2879,20 @@ async function outcomesPage(root){
   });
   students.forEach((s,i)=>{
     syncCard(i,false);
-    const mushafAssignments=[['m-'+i,s.memorization],['s-'+i,s.recentReview],...(s.reviews||[]).map((a,j)=>['r-'+i+'-'+j,a])];
-    for(const [id,a] of mushafAssignments){
-      const btn=box.querySelector(`[data-action="mushaf-${id}"]`);if(btn)btn.onclick=()=>openMushaf(a);
+    const mushafAssignments=[['m-'+i,s.memorization,'memorization'],['s-'+i,s.recentReview,'recentReview'],...(s.reviews||[]).map((a,j)=>['r-'+i+'-'+j,a,'review:'+a.planId])];
+    for(const [id,a,track] of mushafAssignments){
+      const btn=box.querySelector(`[data-action="mushaf-${id}"]`);
+      if(btn)action(box,btn,()=>{
+        if(!mushaf)throw Error('لم يصل تحديث المصحف. حدّث الصفحة وأعد المحاولة.');
+        const blocked=()=>readOnly||activeKind(s.studentId)==='test'||!needsDayAttendance(activeKind(s.studentId))||!['present','late'].includes(states[i].attendance);
+        mushaf.open({assignment:a,track,anchor:btn,marks:mushafNotes[i].marks,readOnly:blocked(),onChange:next=>{
+          if(blocked())throw Error('التحرير غير متاح لهذه الحصيلة.');
+          const proposed=outcomeNote({att:states[i].attendance,note:val(form,'note'+i),mushafMarks:next});
+          if(proposed.length>12000)throw Error('بلغت الحصيلة الحد المسموح للملاحظات.');
+          mushafNotes[i].marks=next;
+          persistDraft(i,{schedule:false});
+        }});
+      });
       const edit=box.querySelector(`[data-action="adjust-${id}"]`);
       if(edit)openInlineRangeEditor(a,id.startsWith('m-')?'الحفظ الجديد':id.startsWith('s-')?'المراجعة الصغرى':'المراجعة الكبرى',id,s.studentId);
     }

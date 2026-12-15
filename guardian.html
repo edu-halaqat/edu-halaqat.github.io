@@ -62,7 +62,7 @@ button,a{touch-action:manipulation}
 .score-table-wrap th,.score-table-wrap td{padding:9px 8px;border-bottom:1px solid #e2eee8;text-align:right;font-size:12px}
 .score-table-wrap th{background:#eaf5f1;color:#194e41}
 </style>
-<link rel="stylesheet" href="/sanabil-honor-roll.css?v=20261020-layout1"><script src="/sanabil-honor-roll.js?v=20261020-layout1"></script><script src="/sanabil-arabic-ui.js?v=20261023-arabic1" defer></script></head>
+<link rel="stylesheet" href="/sanabil-honor-roll.css?v=20261020-layout1"><script src="/sanabil-honor-roll.js?v=20261020-layout1"></script><script src="/sanabil-arabic-ui.js?v=20261023-arabic1" defer></script><script src="/sanabil-mushaf.js?v=1"></script></head>
 <body>
 <div id="app" class="wrap"><div class="loading">جارٍ فتح بوابة ولي الأمر…</div></div>
 <script>
@@ -171,11 +171,11 @@ const familyCalendar=(rows,monthKey)=>{
 };
 const familyNotes=(outcomes,history,receipts)=>{
  const seen=new Set(receipts.map(x=>x.note_type+':'+x.note_date));
- return [...outcomes.filter(x=>String(x.notes||'').trim()).map(x=>({type:'outcome',date:x.date_key,text:x.notes})),
+ return [...outcomes.filter(x=>String(x.notes||'').trim()).map(x=>({type:'outcome',date:x.date_key,text:window.SanabilMushaf?.display(x.notes)||x.notes})),
          ...history.filter(x=>String(x.notes||'').trim()).map(x=>({type:'talaqqin',date:x.assessedOn,text:x.notes}))]
  .sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,8).map(n=>{
    const read=seen.has(n.type+':'+n.date);
-   return '<article class="guardian-note"><small>ملاحظة المعلم · '+esc(n.date)+'</small><p>'+esc(n.text)+'</p>'+
+   return '<article class="guardian-note"><small>ملاحظة المعلم · '+esc(n.date)+'</small><p>'+esc(n.text).replace(/\n/g,'<br>')+'</p>'+
       (read?'<span class="guardian-ack">✓ تمت قراءة الملاحظة</span>':
         '<button type="button" class="guardian-button" data-ack-type="'+esc(n.type)+'" data-ack-date="'+esc(n.date)+'">قرأت ذلك</button>')+'</article>';
  }).join('');
