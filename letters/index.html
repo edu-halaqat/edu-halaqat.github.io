@@ -65,6 +65,25 @@ body{font-family:Alyamama,Tahoma,Arial,sans-serif;font-size:17px}h1,h2,h3,.brand
 .appendix-section{margin:10px 0 15px}
 .appendix-section h3{color:#17575e;margin-bottom:5px}
 #preview>.paper+.paper{margin-top:14px}
+
+.minutes-wizard{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#f6faf7;line-height:1.5}
+.minutes-wizard small{display:block;margin-top:6px}.minutes-meta-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.minutes-options{display:grid;gap:8px;margin-top:9px}.minutes-option{padding:10px;border:1px solid var(--line);border-radius:8px;background:white}
+.minutes-option p{white-space:pre-wrap;overflow-wrap:anywhere}.minutes-option button{margin-top:8px}
+.minutes-approval-switch{display:flex;align-items:start;text-align:right;gap:8px}.minutes-approval-switch input{width:auto;flex:none}
+.paper.minutes-paper .print-tail .closing{display:none}.paper.minutes-paper .content{white-space:normal}
+.paper.minutes-paper .subject{margin:3% 0 2%}.paper.minutes-paper .minutes-copy{text-align:justify;line-height:1.55}
+.minutes-paper .minutes-section{margin:5px 0;color:#07595d}.minutes-info{width:100%;border-collapse:collapse;margin:9px 0;line-height:1.35}
+.minutes-info td,.minutes-info th{border:1px solid #9baca6;padding:0.3em .5em;text-align:right}
+.minutes-info th,.minutes-signatures th{background:#d2b78c;color:#173e57}.minutes-signatures td,.minutes-signatures th{text-align:center}
+.minutes-signatures td:first-child{color:#f3d49d;background:#07595d;width:9%}.minutes-signatures td:last-child{width:24%}.minutes-signatures td{height:2.1em}
+.minutes-signature-approval{width:45%;margin:5% auto 0 0;text-align:center!important;color:#15575b;line-height:1.4;break-inside:avoid}
+.minutes-signature-approval img{width:min(46%,96px);height:58px;object-fit:contain}
+.minutes-paper .minutes-approval-marks{height:60px;display:flex;align-items:center;justify-content:center;gap:6px}
+.minutes-paper .minutes-approval-marks:empty{height:35px}
+@media(max-width:490px){.minutes-meta-fields{grid-template-columns:minmax(0,1fr)}#preview .minutes-paper .minutes-copy,#preview .minutes-info{font-size:clamp(9px,2.7vw,14px)}.minutes-signature-approval{font-size:clamp(10px,2.7vw,15px)}.minutes-signature-approval img{height:36px}.minutes-paper .minutes-approval-marks{height:40px}}
+@media print{.minutes-paper .minutes-copy,.minutes-paper .minutes-info{font-size:12pt}.minutes-paper .minutes-option{display:none}}
+.paper.pdf-export-page.minutes-paper .minutes-copy,.paper.pdf-export-page.minutes-paper .minutes-info{font-size:12pt}
 </style></head>
 <body>
 <header><div class="brand"><span class="mark" aria-hidden="true">برّ</span> مكتب حلقات بر الوالدين</div><nav aria-label="القائمة"><a class="sanabil" href="https://snabilalwahy.com/?app=1">سنابل الوحي</a><button data-tab="create" class="active">إنشاء مستند</button><button data-tab="archive">سجل الصادر</button><button data-tab="settings">الإعدادات</button></nav></header>
@@ -75,6 +94,16 @@ body{font-family:Alyamama,Tahoma,Arial,sans-serif;font-size:17px}h1,h2,h3,.brand
 <div class="format-row"><div><label for="template">نوع المستند</label><select id="template"></select></div><button type="button" id="newType">إضافة نوع مستند</button></div>
 <section class="new-template" id="typeBuilder" hidden><h3>حفظ نوع مستند جديد</h3><label for="typeName">اسم النوع في القائمة</label><input id="typeName" maxlength="90" placeholder="مثال: طلب زيارة">
 <small>حرّر الموضوع والنص أدناه، ثم احفظهما لإعادة استخدامهما.</small><div class="actions"><button id="saveType" class="primary" type="button">حفظ نوع المستند</button><button id="cancelType" type="button">إلغاء</button></div></section>
+<section class="minutes-wizard" id="minutesWizard" hidden aria-labelledby="minutesWizardTitle">
+<h3 id="minutesWizardTitle">صياغة محضر الاجتماع</h3>
+<div class="minutes-meta-fields"><div><label for="minutesDate">تاريخ الاجتماع</label><input id="minutesDate" type="date"></div><div><label for="minutesTime">وقت الاجتماع</label><input id="minutesTime" type="time"></div><div><label for="minutesPlace">مكان الاجتماع</label><input id="minutesPlace" maxlength="100"></div><div><label for="minutesChair">رئيس الاجتماع</label><input id="minutesChair" maxlength="80"></div></div>
+<label for="minutesAttendees">الحضور وصفاتهم</label><textarea id="minutesAttendees" maxlength="2400" placeholder="اسم الحاضر | صفته، بواقع سطر لكل حاضر"></textarea><small>يُنشأ جدول توقيعات فارغ من هذه القائمة. الحد الأقصى ٣٠ حاضرًا.</small>
+<label for="minutesIdeas">فكرة المحضر وما جرى في الاجتماع</label><textarea id="minutesIdeas" maxlength="1800" placeholder="مثال: ناقشنا نتائج زيارة الحلقات. من الإيجابيات: تنوع أنشطة التسميع. من جوانب التحسين: توحيد المتابعة."></textarea>
+<label for="minutesActions">التوصيات أو المتابعة <small>اختياري</small></label><textarea id="minutesActions" maxlength="420" placeholder="ما اتُّفق عليه، إن وُجد، ومن سيتابعه"></textarea><p class="actions"><button type="button" id="minutesSpeak">بدء الإملاء</button><button type="button" id="minutesSuggest" class="primary">اقتراح صيغ للمحضر</button></p>
+<small id="minutesSpeechNote">قد يستخدم المتصفح خدمة التعرّف على الكلام لمعالجة الصوت عند الإملاء. يمكنك الكتابة بدلًا من ذلك، وتُنشأ الصيغ هنا دون إرسال نصها إلى خدمة أخرى.</small>
+<p class="status" id="minutesStatus" role="status"></p><div id="minutesOptions" class="minutes-options"></div>
+<label class="minutes-approval-switch"><input type="checkbox" id="minutesApproval"> إدراج توقيع المدير والختم المحفوظين في إعدادات هذا المتصفح في خانة الاعتماد</label>
+</section>
 <label for="names" id="namesLabel">الأسماء</label><textarea id="names" placeholder="اسم واحد في كل سطر"></textarea><small id="namesHelp"></small>
 <label for="recipient">الجهة أو الشخص المخاطَب</label><input id="recipient" placeholder="إلى من يهمه الأمر">
 <label for="attachments">المرفقات</label><input id="attachments" maxlength="40" placeholder="اختياري"><div id="attendanceFields" hidden><label for="surah">سورة الحفظ</label><input id="surah" placeholder="اختياري"><label for="level">مستوى الطالب</label><input id="level" placeholder="اختياري"><label for="teacher">اسم المعلم</label><input id="teacher" placeholder="اختياري"></div><label for="subject">الموضوع</label><input id="subject" required maxlength="250">
@@ -182,7 +211,7 @@ const templates = [
   [
     "محضر اجتماع",
     "محضر اجتماع حلقات بر الوالدين",
-    "موعد الاجتماع: ⟦اليوم والوقت⟧\nمكان الاجتماع: ⟦الموقع⟧\nالحضور: ⟦أسماء الحاضرين⟧\n\nالموضوعات التي نوقشت\n⟦الموضوعات وخلاصة المناقشة⟧\n\nالقرارات والتكليفات\n⟦القرار والمسؤول عن التنفيذ والموعد⟧\n\nالمتابعة\n⟦موعد المتابعة أو آلية التحقق من التنفيذ⟧",
+    "",
     false
   ],
   [
@@ -293,6 +322,144 @@ for(const id of editorIds)$(id).onpaste=event=>{
   event.preventDefault();
   document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));
 };
+function minutesSelected(){return templates[Number($('template').value)]?.title==='محضر اجتماع'}
+function minutesValue(id){return $(id).value.trim()}
+function minutesAttendees(){
+  return minutesValue('minutesAttendees').split(/\r?\n/).map(row=>row.trim()).filter(Boolean).map(row=>{
+    const [name,...rest]=row.split(/[|｜]/);
+    return {name:name.trim().slice(0,100),role:rest.join(' | ').trim().slice(0,70)};
+  }).filter(row=>row.name);
+}
+function minutesMetadata(){
+  const date=minutesValue('minutesDate');
+  const usable=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date));
+  const time=minutesValue('minutesTime');
+  return {date:usable?date:'',time:/^\d\d:\d\d$/.test(time)?time:'',place:minutesValue('minutesPlace'),chair:minutesValue('minutesChair'),actions:minutesValue('minutesActions'),attendees:minutesAttendees().slice(0,30)};
+}
+function minutesSuggestions(raw){
+  const idea=raw.trim().replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n');
+  if(!idea)return [];
+  const text=/[.؟!…؛:]$/.test(idea)?idea:idea+'.';
+  return [
+    {style:'صياغة رسمية',intro:'عُقد الاجتماع لمناقشة الموضوعات المبينة في هذا المحضر. وفيما يأتي خلاصة ما جرى تداوله:',body:text},
+    {style:'صياغة موجزة',intro:'خلاصة الاجتماع:',body:text},
+    {style:'صياغة تربوية',intro:'استعرض الحاضرون الموضوعات الآتية، ورصدوا ما ورد بشأنها من ملحوظات ومقترحات:',body:text}
+  ];
+}
+let minutesRecognition=null,minutesLive=false;
+function minutesSpeechStop(){
+  if(minutesRecognition){minutesRecognition.abort();minutesRecognition=null}
+  minutesLive=false;$('minutesSpeak').textContent='بدء الإملاء';
+}
+$('minutesSuggest').onclick=()=>{
+  const suggestions=minutesSuggestions(minutesValue('minutesIdeas'));
+  const options=$('minutesOptions');options.replaceChildren();
+  if(!suggestions.length){status('minutesStatus','اكتب فكرة المحضر أو أمْلِها أولًا.',true);return;}
+  for(const suggestion of suggestions){
+    const card=node('section','','minutes-option'),title=node('h3',suggestion.style);
+    const sample=node('p',suggestion.intro);
+    const button=node('button','اختيار هذه الصياغة');button.type='button';
+    button.onclick=()=>{
+      if(editorText()&&!window.confirm('هل تستبدل النص الحالي بهذه الصياغة؟'))return;
+      const editor=$('body');
+      editor.replaceChildren(node('p',suggestion.intro),...suggestion.body.split(/\n+/).map(line=>node('p',line.trim())));
+      editorSelections.delete('body');resetPreview();status('minutesStatus','أُدرجت الصياغة في المسودة. راجعها قبل اعتماد المستند.');
+    };
+    card.append(title,sample,button);options.append(card);
+  }
+  status('minutesStatus','اختر افتتاحية واحدة. ستُحفظ تفاصيل فكرتك ضمن النص عند الاختيار.');
+};
+$('minutesIdeas').oninput=()=>{$('minutesOptions').replaceChildren();status('minutesStatus','')};
+const MinutesSpeech=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!MinutesSpeech){$('minutesSpeak').disabled=true;$('minutesSpeechNote').textContent='الإملاء المباشر غير متاح في هذا المتصفح. يمكنك الكتابة أو استخدام زر الإملاء في لوحة المفاتيح.';}
+$('minutesSpeak').onclick=()=>{
+  if(minutesRecognition){if(minutesLive)minutesRecognition.stop();return;}
+  if(!MinutesSpeech)return;
+  if(!window.confirm('قد يرسل المتصفح الصوت إلى خدمة التعرّف على الكلام التابعة له. هل تريد بدء الإملاء؟'))return;
+  const recognition=new MinutesSpeech();
+  recognition.lang='ar-SA';recognition.continuous=true;recognition.interimResults=false;
+  recognition.onstart=()=>{minutesLive=true;$('minutesSpeak').textContent='إيقاف الإملاء';status('minutesStatus','الإملاء يعمل الآن. اضغط إيقاف عند الانتهاء.')};
+  recognition.onresult=(event)=>{
+    if(!minutesSelected()||minutesRecognition!==recognition)return;
+    let fragment='';
+    for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)fragment+=' '+event.results[i][0].transcript}
+    if(fragment.trim()){const input=$('minutesIdeas');input.value=(input.value.trim()+' '+fragment.trim()).trim().slice(0,1800);$('minutesOptions').replaceChildren()}
+  };
+  recognition.onerror=()=>{status('minutesStatus','تعذر الإملاء. يمكنك الكتابة أو استخدام الإملاء من لوحة المفاتيح.',true);minutesLive=false;$('minutesSpeak').textContent='بدء الإملاء';minutesRecognition=null};
+  recognition.onend=()=>{if(minutesRecognition!==recognition)return;minutesLive=false;$('minutesSpeak').textContent='بدء الإملاء';minutesRecognition=null;status('minutesStatus','توقف الإملاء. راجع النص واقترح الصيغ.')};
+  try{minutesRecognition=recognition;recognition.start()}catch{minutesRecognition=null;status('minutesStatus','تعذر تشغيل الإملاء في هذا المتصفح.',true)}
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&minutesRecognition)minutesSpeechStop()});
+function validMinutes(m){
+  return validStrings(m,['date','time','place','chair'])&&(m.actions===undefined||typeof m.actions==='string'&&m.actions.length<=420)&&m.place.length<=100&&m.chair.length<=80&&
+    (!m.date||/^\d{4}-\d{2}-\d{2}$/.test(m.date)&&Number.isFinite(Date.parse(m.date)))&&
+    (!m.time||/^\d\d:\d\d$/.test(m.time))&&Array.isArray(m.attendees)&&m.attendees.length<=30&&
+    m.attendees.every(a=>validStrings(a,['name','role'])&&a.name.length<=100&&a.role.length<=70);
+}
+function minutesPages(record){
+  const m=record.minutes||{}, pages=[];
+  function one(title,numbered=true){
+    const page=paper({...record,subject:title,body:'',bodyHtml:undefined,signature:'',stamp:'',addressee:'',attendance:undefined});
+    page.classList.add('minutes-paper');
+    page.querySelector('.subject').textContent=title;
+    if(!numbered)page.querySelector('.bism')?.remove();
+    const art=page.querySelectorAll('.stationery');
+    art[0].src=art[1].src='minutes-stationery.jpg';
+    const content=page.querySelector('.content');content.classList.add('minutes-copy');pages.push(page);return content;
+  }
+  const info=one(record.subject||'محضر اجتماع حلقات بر الوالدين');
+  info.append(node('h3','أولًا: بيانات الاجتماع','minutes-section'));
+  const table=node('table','','minutes-info');
+  const meetingDate=m.date?calendar(new Date(m.date+'T12:00:00+03:00'),'gregory'):'';
+  for(const [key,value] of [['التاريخ',meetingDate],['الوقت',digits(m.time||'')],['المكان',m.place],['رئيس الاجتماع',m.chair],['الحضور',m.attendees?.map(a=>a.name).join('، ')]]){
+    const tr=table.insertRow();const th=node('th',key);th.scope='row';tr.append(th,node('td',value||'—'));
+  }
+  info.append(table);
+  // Keep the approved structure: data page, narrative page(s), then signatures and left approval.
+  const source=String(record.body||'');
+  const chunks=[];
+  let tail=source.trim();
+  while(tail.length>690){
+    let stop=tail.lastIndexOf('\n',690);
+    if(stop<280)stop=tail.lastIndexOf(' ',690);
+    if(stop<280)stop=690;
+    chunks.push(tail.slice(0,stop).trim());tail=tail.slice(stop).trim();
+  }
+  chunks.push(tail);
+  for(const [i,chunk] of chunks.entries()){
+    const note=one(i?'استكمال محضر الاجتماع':'ثانيًا: محاور الاجتماع وخلاصته',false);
+    if(chunks.length===1&&typeof record.bodyHtml==='string'){
+      note.append(...formatted(record.bodyHtml).childNodes);
+    }else for(const line of chunk.split(/\n+/)){if(line.trim())note.append(node('p',line.trim()));}
+    if(i===chunks.length-1&&m.actions){
+      note.append(node('h3','ثالثًا: التوصيات ومتابعة التنفيذ','minutes-section'));
+      for(const line of m.actions.split(/\n+/))if(line.trim())note.append(node('p',line.trim()));
+    }
+  }
+  const people=m.attendees?.length?m.attendees:[{name:'',role:''}];
+  for(let start=0;start<people.length;start+=9){
+    const sign=one(start?'استكمال توقيعات الحضور':m.actions?'رابعًا: توقيعات الحضور':'ثالثًا: توقيعات الحضور',false);
+    const table=node('table','','minutes-info minutes-signatures');
+    const title=table.createTHead().insertRow();
+    for(const label of ['م','الاسم','الصفة','التوقيع']){const th=node('th',label);th.scope='col';title.append(th)}
+    const body=table.createTBody();
+    for(const [i,person] of people.slice(start,start+9).entries()){
+      const tr=body.insertRow();
+      for(const value of [digits(start+i+1),person.name,person.role,''])tr.append(node('td',value));
+    }
+    sign.append(table);
+    if(start+9>=people.length){
+      const approval=node('section','','minutes-signature-approval');
+      approval.append(node('strong','اعتماد إدارة الحلقات'),node('div','مدير الحلقات'));
+      const marks=node('div','','minutes-approval-marks');
+      if(record.signature)marks.append(img(record.signature,'توقيع المدير'));
+      if(record.stamp)marks.append(img(record.stamp,'ختم الإدارة'));
+      approval.append(marks,node('div',record.signer&&record.signer!=='إدارة الحلقات'?record.signer:(m.chair||'')));
+      sign.append(approval);
+    }
+  }
+  return pages;
+}
 function paper(record){
   const page=node('article','','paper'),head=node('div','','letterhead'),meta=node('div','','meta');
   const dateRow=node('div','','dates');
@@ -336,6 +503,7 @@ function paper(record){
   return page;
 }
 function letterPages(record){
+  if(record.minutes)return minutesPages(record);
   const pages=[paper(record)],appendix=record.appendix;
   if(!appendix||typeof appendix.achievements!=='string'||typeof appendix.figures!=='string')return pages;
   const page=paper({...record,subject:'منجزات حلقات بر الوالدين',body:'',bodyHtml:undefined,attendance:undefined,addressee:''});
@@ -398,6 +566,12 @@ function drafts(settings){
   const date=dates(),people=names(),chosen=people.length?people:[''],body=editorText(),markup=$('body').innerHTML;
   const appendix=$('includeAchievements').checked?achievementFields():undefined;
   const attachments=$('attachments').value.trim()||(appendix?'صفحة المنجزات':'');
+  if(minutesSelected()){
+    const approval=$('minutesApproval').checked;
+    return [{...date,name:'',recipient:'',addressee:'',attachments,subject:$('subject').value.trim(),
+      body,bodyHtml:formatted(markup).innerHTML,minutes:minutesMetadata(),signer:settings.signer,
+      signature:approval?settings.signature:'',stamp:approval?settings.stamp:''}];
+  }
   return chosen.map(name=>{
     const attendance=$('template').value==='0'?{surah:$('surah').value.trim(),level:$('level').value.trim(),teacher:$('teacher').value.trim()}:undefined;
     const recipient=$('recipient').value.trim()||(attendance?'من يهمه الأمر':name||'من يهمه الأمر');
@@ -421,6 +595,13 @@ function fillSelect(index=0){
 }
 function loadTemplate(){
   const isAttendance=$('template').value==='0';
+  const isMinutes=minutesSelected();
+  $('minutesWizard').hidden=!isMinutes;
+  $('namesLabel').hidden=$('names').hidden=$('namesHelp').hidden=$('recipient').hidden=isMinutes;
+  document.querySelector('label[for="recipient"]').hidden=isMinutes;
+  $('includeAchievements').closest('label').hidden=isMinutes;
+  if(isMinutes){$('includeAchievements').checked=false;$('achievementEditor').hidden=true;$('minutesApproval').checked=false;}
+  else if(minutesRecognition)minutesSpeechStop();
   $('attendanceFields').hidden=!isAttendance;
   $('namesLabel').textContent=isAttendance?'أسماء الطلاب المذكورين في الإفادة':'الأسماء';
   $('namesHelp').textContent=isAttendance?'يصدر مستند لكل طالب، وتبقى الجهة المخاطَبة واحدة للدفعة.':'يصدر مستند لكل اسم. اترك الجهة فارغة لتوجيه كل خطاب إلى الاسم المقابل له.';
@@ -549,6 +730,7 @@ async function printRows(rows){
 }
 $('today').textContent=dates().hijri;
 $('template').onchange=loadTemplate;
+for(const id of ['minutesDate','minutesTime','minutesPlace','minutesChair','minutesAttendees','minutesActions','minutesApproval'])$(id).addEventListener('input',resetPreview);
 for(const id of ['names','recipient','subject','body','level','teacher','surah','attachments','achievements','figures'])$(id).oninput=resetPreview;
 $('includeAchievements').onchange=()=>{
   $('achievementEditor').hidden=!$('includeAchievements').checked;
@@ -569,13 +751,19 @@ $('editor').onsubmit=async event=>{
   event.preventDefault();
   const template=list()[Number($('template').value)];
   const body=editorText();
-  if((template.person||/\{الاسم\}/.test(body+$('subject').value))&&!names().length)return status('editorStatus','أدخل اسمًا واحدًا على الأقل.',true);
+  if(minutesSelected()){
+    const m=minutesMetadata(),people=minutesAttendees();
+    if(!m.date||!m.chair||!people.length)return status('editorStatus','أكمل تاريخ الاجتماع ورئيسه وأدخل حاضرًا واحدًا على الأقل.',true);
+    if(people.length>30)return status('editorStatus','الحد الأقصى ٣٠ حاضرًا.',true);
+    if(body.length>12000)return status('editorStatus','اختصر نص المحضر إلى ١٢٬٠٠٠ حرف أو أقل.',true);
+  }
+  if(!minutesSelected()&&(template.person||/\{الاسم\}/.test(body+$('subject').value))&&!names().length)return status('editorStatus','أدخل اسمًا واحدًا على الأقل.',true);
   if(!($('subject').value.trim()&&body))return status('editorStatus','أدخل الموضوع والنص.',true);
   const achievements=achievementFields();
   if($('includeAchievements').checked&&!achievements.achievements&&!achievements.figures)return status('editorStatus','أدخل بندًا في صفحة المنجزات أو ألغِ إرفاقها.',true);
   const missing=[...($('subject').value+'\n'+body).matchAll(/⟦([^⟦⟧\n]+)⟧/g)].map(match=>match[1]);
   if(missing.length)return status('editorStatus','أكمل الحقول التالية باستبدال العلامة كاملة بالقيمة: '+[...new Set(missing)].join('، '),true);
-  if(names().length>250)return status('editorStatus','الحد الأقصى ٢٥٠ مستندًا لكل دفعة.',true);
+  if(!minutesSelected()&&names().length>250)return status('editorStatus','الحد الأقصى ٢٥٠ مستندًا لكل دفعة.',true);
   $('issue').disabled=true;
   try{
     let batch;
@@ -683,7 +871,7 @@ $('backupFile').onchange=async()=>{
     const s=incoming.settings;
     if(!validStrings(s,['signer','prefix'])||!Number.isSafeInteger(s.next)||s.next<1||!validImage(s.stamp)||!validImage(s.signature)||
       !Array.isArray(incoming.custom)||!incoming.custom.every(t=>validStrings(t,['title','subject','body']))||
-      !Array.isArray(incoming.records)||!incoming.records.every(r=>validStrings(r,['number','name','recipient','subject','body','hijri','gregorian','signer'])&&validImage(r.signature)&&validImage(r.stamp))||
+      !Array.isArray(incoming.records)||!incoming.records.every(r=>validStrings(r,['number','name','recipient','subject','body','hijri','gregorian','signer'])&&validImage(r.signature)&&validImage(r.stamp)&&(!r.minutes||validMinutes(r.minutes)))||
       new Set(incoming.records.map(r=>r.number)).size!==incoming.records.length)throw new Error('ملف النسخة الاحتياطية غير صالح.');
     state=await change(current=>{
       if(current.records.length||current.custom.length)throw new Error('يمكن الاستيراد إلى متصفح يخلو من سجل صادر وقوالب مخصصة.');
@@ -693,6 +881,9 @@ $('backupFile').onchange=async()=>{
   }catch(e){status('settingsStatus',e.message,true)}
 };
 const pages={create:['إعداد خطاب أو تقرير','اختر قالبًا، راجع النص، واعتمد الإصدار عند اكتماله.'],archive:['سجل الصادر','ابحث في الإصدارات المعتمدة وأعد طباعتها.'],settings:['إعدادات المكتب','اضبط رقم الصادر وأضف صور الاعتماد.']};
+document.addEventListener('click',event=>{
+  if(event.target.closest('button[data-tab]:not([data-tab="create"])')&&minutesRecognition)minutesSpeechStop();
+});
 document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=async()=>{
   const key=button.dataset.tab;
   try{state=await change()}catch{}
