@@ -84,7 +84,7 @@ body{font-family:Alyamama,Tahoma,Arial,sans-serif;font-size:17px}h1,h2,h3,.brand
 @media(max-width:490px){.minutes-meta-fields{grid-template-columns:minmax(0,1fr)}#preview .minutes-paper .minutes-copy,#preview .minutes-info{font-size:clamp(9px,2.7vw,14px)}.minutes-signature-approval{font-size:clamp(10px,2.7vw,15px)}.minutes-signature-approval img{height:36px}.minutes-paper .minutes-approval-marks{height:40px}}
 @media print{.minutes-paper .minutes-copy,.minutes-paper .minutes-info{font-size:12pt}.minutes-paper .minutes-option{display:none}}
 .paper.pdf-export-page.minutes-paper .minutes-copy,.paper.pdf-export-page.minutes-paper .minutes-info{font-size:12pt}
-</style></head>
+.vault-list{display:grid;gap:8px;margin-block:8px}.vault-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}.vault-row button{flex:none}.minutes-signatures td img{display:block;max-width:100%;width:80px;height:2em;object-fit:contain;margin:auto}</style></head>
 <body>
 <header><div class="brand"><span class="mark" aria-hidden="true">برّ</span> مكتب حلقات بر الوالدين</div><nav aria-label="القائمة"><a class="sanabil" href="https://snabilalwahy.com/?app=1">سنابل الوحي</a><button data-tab="create" class="active">إنشاء مستند</button><button data-tab="archive">سجل الصادر</button><button data-tab="settings">الإعدادات</button></nav></header>
 <main>
@@ -102,6 +102,7 @@ body{font-family:Alyamama,Tahoma,Arial,sans-serif;font-size:17px}h1,h2,h3,.brand
 <label for="minutesActions">التوصيات أو المتابعة <small>اختياري</small></label><textarea id="minutesActions" maxlength="420" placeholder="ما اتُّفق عليه، إن وُجد، ومن سيتابعه"></textarea><p class="actions"><button type="button" id="minutesSpeak">بدء الإملاء</button><button type="button" id="minutesSuggest" class="primary">اقتراح صيغ للمحضر</button></p>
 <small id="minutesSpeechNote">قد يستخدم المتصفح خدمة التعرّف على الكلام لمعالجة الصوت عند الإملاء. يمكنك الكتابة بدلًا من ذلك، وتُنشأ الصيغ هنا دون إرسال نصها إلى خدمة أخرى.</small>
 <p class="status" id="minutesStatus" role="status"></p><div id="minutesOptions" class="minutes-options"></div>
+<details><summary>توقيعات الحضور من خزانة الجهاز</summary><p class="muted">اختر توقيعًا لكل حاضر يدويًا. لن يدرج المكتب أي توقيع تلقائيًا.</p><div id="vaultPick" class="vault-list"></div><p id="vaultPickStatus" class="status" role="status"></p></details>
 <label class="minutes-approval-switch"><input type="checkbox" id="minutesApproval"> إدراج توقيع المدير والختم المحفوظين في إعدادات هذا المتصفح في خانة الاعتماد</label>
 </section>
 <label for="names" id="namesLabel">الأسماء</label><textarea id="names" placeholder="اسم واحد في كل سطر"></textarea><small id="namesHelp"></small>
@@ -141,7 +142,11 @@ body{font-family:Alyamama,Tahoma,Arial,sans-serif;font-size:17px}h1,h2,h3,.brand
 <label for="signature">صورة التوقيع</label><input id="signature" type="file" accept="image/png,image/jpeg,image/webp"><img class="asset" id="signatureView" alt="معاينة التوقيع" hidden>
 <label for="stamp">صورة الختم أو صورة تجمع التوقيع والختم</label><input id="stamp" type="file" accept="image/png,image/jpeg,image/webp"><img class="asset" id="stampView" alt="معاينة الختم" hidden>
 <div class="actions"><button type="submit" class="primary">حفظ الإعدادات</button><button type="button" id="backup">تنزيل نسخة احتياطية</button><button type="button" id="restore">استيراد نسخة احتياطية</button><input type="file" id="backupFile" accept=".json,application/json" hidden></div>
-<div class="status" id="settingsStatus" role="status"></div></form><small>يحفظ المتصفح السجل والقوالب والتوقيع والختم على هذا الجهاز. استخدم النسخة الاحتياطية للنقل بين الأجهزة.</small></section>
+<div class="status" id="settingsStatus" role="status"></div></form><small>يحفظ المتصفح السجل والقوالب والتوقيع والختم على هذا الجهاز. استخدم النسخة الاحتياطية للنقل بين الأجهزة.</small>
+<section class="minutes-wizard" aria-labelledby="vaultTitle"><h3 id="vaultTitle">خزانة التوقيعات على هذا الجهاز</h3>
+<p>استورد حزمة التوقيعات الخاصة لتصبح متاحة للاختيار في محضر الاجتماع. تُخزّن في هذا المتصفح فقط، ولا تُرفع أو تُزامن. احتفظ بالحزمة الأصلية في مكان آمن؛ لا تُضمّن الخزانة في نسخة المكتب الاحتياطية. التوقيع الذي تختار إدراجه يبقى في المحضر الصادر ونسخته الاحتياطية.</p>
+<input id="vaultFile" type="file" accept="application/json,.json" hidden><button id="vaultImport" type="button">استيراد حزمة توقيعات</button>
+<div id="vaultList" class="vault-list"></div><p id="vaultStatus" class="status" role="status"></p></section></section>
 </main><div id="printArea" aria-hidden="true"></div>
 <script>
 const stationery = "letterhead.jpg";
@@ -330,11 +335,121 @@ function minutesAttendees(){
     return {name:name.trim().slice(0,100),role:rest.join(' | ').trim().slice(0,70)};
   }).filter(row=>row.name);
 }
+const vaultDraft=new Map(),vaultFormat='birr-office-signatures-v1';
+const vaultMaxEntries=96,vaultFileLimit=12*1024*1024,vaultPngLimit=512*1024;
+let vaultEntries=[];
+const vaultDb=new Promise((resolve,reject)=>{
+  const request=indexedDB.open('birr-office-signatures-v1',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('private-signatures');
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+});
+vaultDb.catch(()=>{});
+function vaultName(value){return value.normalize('NFC').trim().replace(/\s+/gu,' ')}
+function validVaultName(value){return typeof value==='string'&&vaultName(value).length>0&&vaultName(value).length<=100&&!/[\p{Cc}\p{Cf}<>|]/u.test(value.trim())}
+function validVaultPng(value){
+  if(typeof value!=='string'||value.length>vaultPngLimit||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value))return false;
+  try{
+    const b=atob(value.slice(22));
+    if(b.slice(0,8)!=='\x89PNG\r\n\x1a\n'||b.slice(8,16)!=='\0\0\0\rIHDR'||b.slice(-12)!=='\0\0\0\0IEND\xaeB`\x82')return false;
+    const n=o=>b.charCodeAt(o)*16777216+b.charCodeAt(o+1)*65536+b.charCodeAt(o+2)*256+b.charCodeAt(o+3);
+    const w=n(16),h=n(20);
+    return w>0&&h>0&&w<=2048&&h<=2048&&w*h<=2000000;
+  }catch{return false}
+}
+async function vaultRead(mutate){
+  const db=await vaultDb;
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('private-signatures',mutate?'readwrite':'readonly'),store=tx.objectStore('private-signatures'),request=store.get('entries');
+    let result,error;
+    request.onsuccess=()=>{
+      try{result=request.result||[];if(mutate){result=mutate(result);store.put(result,'entries')}}
+      catch(e){error=e;tx.abort()}
+    };
+    tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(error||tx.error||new Error('تعذر حفظ التوقيعات.'));
+  });
+}
+function vaultChanged(){
+  const people=minutesAttendees(),keys=people.map(p=>vaultName(p.name));
+  const counts=new Map();for(const key of keys)counts.set(key,(counts.get(key)||0)+1);
+  for(const [key,data] of vaultDraft){
+    if(counts.get(key)!==1||!vaultEntries.some(item=>item.name===key&&item.data===data))vaultDraft.delete(key);
+  }
+  const list=$('vaultPick');
+  list.replaceChildren();
+  if(!keys.length){list.append(node('small','أضف أسماء الحضور أولًا.'));return}
+  for(const key of new Set(keys.slice(0,30))){
+    const row=node('div','','vault-row'),saved=vaultEntries.find(item=>item.name===key),select=node('button',vaultDraft.has(key)?'إزالة من المسودة':'إدراج في خانة الحاضر');
+    row.append(node('span',key));
+    if(counts.get(key)!==1)row.append(node('small','الاسم مكرر؛ ميّز الحاضرين قبل اختيار التوقيع.'));
+    else if(!saved)row.append(node('small','لا يوجد توقيع محفوظ بهذا الاسم.'));
+    else{
+      select.type='button';
+      select.onclick=()=>{
+        if(vaultDraft.has(key))vaultDraft.delete(key);
+        else vaultDraft.set(key,saved.data);
+        vaultChanged();resetPreview();status('vaultPickStatus','حُدّثت مسودة المحضر؛ راجع المعاينة قبل إصدارها.');
+      };
+      row.append(select);
+    }
+    list.append(row);
+  }
+}
+function vaultDraw(){
+  const list=$('vaultList');list.replaceChildren();
+  if(!vaultEntries.length)list.append(node('small','لا توجد توقيعات محفوظة على هذا الجهاز.'));
+  for(const item of vaultEntries){
+    const row=node('div','','vault-row'),remove=node('button','حذف من الخزانة');
+    remove.type='button';remove.onclick=async()=>{
+      if(!confirm('تحذف توقيع «'+item.name+'» من هذا الجهاز؟ المحاضر الصادرة تبقى كما هي.'))return;
+      try{
+        vaultEntries=await vaultRead(entries=>entries.filter(e=>e.name!==item.name||e.data!==item.data));
+        vaultDraw();resetPreview();status('vaultStatus','حُدّثت خزانة هذا الجهاز.');
+      }catch{status('vaultStatus','تعذر تعديل خزانة التوقيعات.',true)}
+    };
+    row.append(node('span',item.name),remove);list.append(row);
+  }
+  vaultChanged();
+}
+$('vaultImport').onclick=()=>$('vaultFile').click();
+$('vaultFile').onchange=async()=>{
+  const file=$('vaultFile').files[0];$('vaultFile').value='';if(!file)return;
+  $('vaultImport').disabled=true;
+  try{
+    if(file.size>vaultFileLimit)throw new Error('حجم الحزمة يتجاوز ١٢ ميغابايت.');
+    let data;try{data=JSON.parse(await file.text())}catch{throw new Error('ملف الحزمة ليس بتنسيق JSON صالح.')}
+    if(data?.format!==vaultFormat||!Array.isArray(data.entries)||!data.entries.length||data.entries.length>vaultMaxEntries)throw new Error('هذه ليست حزمة توقيعات صالحة للمكتب.');
+    const names=new Set(),incoming=[];
+    for(const entry of data.entries){
+      if(!validVaultName(entry?.name)||!validVaultPng(entry.data))throw new Error('تحتوي الحزمة على اسم أو صورة PNG غير صالحة.');
+      const name=vaultName(entry.name);
+      if(names.has(name))throw new Error('الحزمة تحتوي على اسم مكرر، ولم تُحفظ أي توقيعات.');
+      names.add(name);
+      try{await img(entry.data,'').decode()}catch{throw new Error('تعذر قراءة إحدى صور PNG في الحزمة.')}
+      incoming.push({name,data:entry.data});
+    }
+    const original=await vaultRead(),known=new Map(original.map(e=>[e.name,e.data]));
+    const changed=incoming.filter(e=>known.has(e.name)&&known.get(e.name)!==e.data);
+    if(changed.length&&!confirm('هل تستبدل التوقيعات المحفوظة للأسماء التالية؟\n'+changed.map(e=>e.name).join('، ')))return;
+    vaultEntries=await vaultRead(entries=>{
+      const merged=new Map(entries.map(e=>[e.name,e.data]));
+      for(const {name,data} of incoming){
+        if(merged.has(name)&&merged.get(name)!==data&&merged.get(name)!==known.get(name))throw new Error('تغيّرت الخزانة في تبويب آخر. أعد الاستيراد.');
+        merged.set(name,data);
+      }
+      if(merged.size>vaultMaxEntries||[...merged.values()].reduce((sum,x)=>sum+x.length,0)>vaultFileLimit)throw new Error('الخزانة ممتلئة. احذف غير المستخدم أولًا.');
+      return [...merged].map(([name,data])=>({name,data}));
+    });
+    vaultDraw();resetPreview();status('vaultStatus','تم استيراد حزمة التوقيعات إلى هذا الجهاز.');
+  }catch(e){status('vaultStatus',e.message||'تعذر استيراد التوقيعات.',true)}
+  finally{$('vaultImport').disabled=false}
+};
+$('minutesAttendees').addEventListener('input',vaultChanged);
+vaultRead().then(entries=>{vaultEntries=entries;vaultDraw()}).catch(()=>status('vaultStatus','تعذر فتح خزانة التوقيعات في هذا المتصفح.',true));
 function minutesMetadata(){
   const date=minutesValue('minutesDate');
   const usable=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date));
   const time=minutesValue('minutesTime');
-  return {date:usable?date:'',time:/^\d\d:\d\d$/.test(time)?time:'',place:minutesValue('minutesPlace'),chair:minutesValue('minutesChair'),actions:minutesValue('minutesActions'),attendees:minutesAttendees().slice(0,30)};
+  return {date:usable?date:'',time:/^\d\d:\d\d$/.test(time)?time:'',place:minutesValue('minutesPlace'),chair:minutesValue('minutesChair'),actions:minutesValue('minutesActions'),attendees:minutesAttendees().slice(0,30).map(a=>{const signature=vaultDraft.get(vaultName(a.name));return signature?{...a,signature}:a})};
 }
 function minutesSuggestions(raw){
   const idea=raw.trim().replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n');
@@ -394,7 +509,7 @@ function validMinutes(m){
   return validStrings(m,['date','time','place','chair'])&&(m.actions===undefined||typeof m.actions==='string'&&m.actions.length<=420)&&m.place.length<=100&&m.chair.length<=80&&
     (!m.date||/^\d{4}-\d{2}-\d{2}$/.test(m.date)&&Number.isFinite(Date.parse(m.date)))&&
     (!m.time||/^\d\d:\d\d$/.test(m.time))&&Array.isArray(m.attendees)&&m.attendees.length<=30&&
-    m.attendees.every(a=>validStrings(a,['name','role'])&&a.name.length<=100&&a.role.length<=70);
+    m.attendees.every(a=>validStrings(a,['name','role'])&&a.name.length<=100&&a.role.length<=70&&(!a.signature||validVaultPng(a.signature)));
 }
 function minutesPages(record){
   const m=record.minutes||{}, pages=[];
@@ -446,6 +561,7 @@ function minutesPages(record){
     for(const [i,person] of people.slice(start,start+9).entries()){
       const tr=body.insertRow();
       for(const value of [digits(start+i+1),person.name,person.role,''])tr.append(node('td',value));
+      if(validVaultPng(person.signature))tr.lastElementChild.append(img(person.signature,'توقيع '+person.name));
     }
     sign.append(table);
     if(start+9>=people.length){
@@ -600,6 +716,7 @@ function loadTemplate(){
   $('namesLabel').hidden=$('names').hidden=$('namesHelp').hidden=$('recipient').hidden=isMinutes;
   document.querySelector('label[for="recipient"]').hidden=isMinutes;
   $('includeAchievements').closest('label').hidden=isMinutes;
+  vaultDraft.clear();vaultChanged();
   if(isMinutes){$('includeAchievements').checked=false;$('achievementEditor').hidden=true;$('minutesApproval').checked=false;}
   else if(minutesRecognition)minutesSpeechStop();
   $('attendanceFields').hidden=!isAttendance;
@@ -772,6 +889,7 @@ $('editor').onsubmit=async event=>{
       current.settings.next+=batch.length;
       current.records.unshift(...batch.slice().reverse());
     });
+    if(minutesSelected()){vaultDraft.clear();vaultChanged()}
     last=batch;issuedView=true;previewIndex=0;preview();status('editorStatus','تم اعتماد '+digits(batch.length)+' مستند. يمكنك طباعتها أو حفظها بصيغة PDF.');
   }catch(e){status('editorStatus',e.message,true)}
   finally{$('issue').disabled=false}
