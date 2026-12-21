@@ -1754,7 +1754,7 @@ html[data-sanabil-theme="dark"] .sl-live .sl-outcome-session .sl-day-roster-dial
   padding:5px!important;border-radius:10px;overflow-wrap:anywhere;min-width:0!important;
  }
  .sl-live .sl-day-roster-dialog .sl-track :is(button,select,input) {max-width:100%;min-width:0!important;white-space:normal}
- .sl-live .sl-day-roster-dialog .sl-track :is(.sl-lesson-tools,.sl-grade-grid,.sl-inline-range-grid){
+ .sl-live .sl-day-roster-dialog .sl-track :is(.sl-lesson-tools,.sl-grade-grid){
   display:grid!important;grid-template-columns:minmax(0,1fr)!important;min-width:0;gap:3px!important;
  }
  .sl-live .sl-day-roster-dialog .sl-track :is(.sl-lesson-summary,.sl-lesson-tools){width:100%;flex:1 1 auto;min-width:0}
@@ -1854,4 +1854,46 @@ html[data-sanabil-theme="dark"] .sl-live .sl-outcome-session .sl-day-roster-dial
   grid-row:6;grid-auto-rows:1fr;align-self:stretch;margin-block-start:0;
  }
  .sl-live .sl-outcome-session .sl-day-roster-dialog .sl-track>.sl-metric-bar{grid-row:7}
+}
+
+/* Size the range editor by its own content width, not the device width:
+   the daily outcome shows three independently narrow cards. */
+.sl-live .sl-quran-track .sl-inline-lesson-editor {
+ container: sl-range / inline-size;
+ min-inline-size: 0;
+ max-inline-size: 100%;
+ padding-inline: clamp(3px, 3%, 14px);
+}
+.sl-live .sl-quran-track .sl-inline-range-grid {
+ grid-template-columns: minmax(0, 1fr);
+ gap: 6px;
+ align-items: end;
+}
+.sl-live .sl-quran-track .sl-inline-range-grid label {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr);
+ min-inline-size: 0;
+}
+.sl-live .sl-quran-track .sl-inline-range-grid :is(select, input) {
+ inline-size: 100%;
+ max-inline-size: 100%;
+ min-height: 44px;
+}
+.sl-live .sl-quran-track .sl-inline-range-actions .button {
+ min-height: 44px;
+ max-inline-size: 100%;
+ min-inline-size: 0;
+ padding-inline: clamp(2px, 3cqi, 10px);
+ white-space: normal;
+ overflow-wrap: anywhere;
+}
+@container sl-range (min-width: 148px) {
+ .sl-live .sl-quran-track .sl-inline-range-grid {
+  grid-template-columns: minmax(0, 1fr) 70px;
+ }
+}
+@container sl-range (min-width: 438px) {
+ .sl-live .sl-quran-track .sl-inline-range-grid {
+  grid-template-columns: minmax(0, 1fr) 78px minmax(0, 1fr) 78px;
+ }
 }
