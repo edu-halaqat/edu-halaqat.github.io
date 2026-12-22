@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>إصدار الإجازات | مكتب حلقات بر الوالدين</title><link rel="stylesheet" href="office.css"></head>
+<body>
+<header><div><small>مكتب حلقات بر الوالدين</small><h1>إصدار الإجازات القرآنية</h1></div><a href="../">العودة إلى المكتب</a></header>
+<main>
+<section class="panel setup" aria-labelledby="setup-title"><div><h2 id="setup-title">خزانة الإجازات الخاصة</h2><p>استورد حزمة القوالب مرة واحدة على جهازك الموثوق. الأسانيد والتوقيع والختمان تبقى في هذا المتصفح، ولا تُرفع ملفات الطلاب إلى المنصة.</p></div><div class="actions"><label class="button file">استيراد الحزمة الخاصة<input id="pack" type="file" accept=".zip,application/zip"></label><button id="forget" type="button" hidden>إزالة الحزمة من هذا الجهاز</button></div></section>
+<p id="status" role="status" aria-live="polite">جارٍ فتح الخزانة…</p>
+<div class="workspace">
+<div class="controls">
+<section class="panel" aria-labelledby="single-title"><h2 id="single-title">إصدار فردي</h2><form id="single">
+<label>الإجازة<select id="template" required><option value="">اختر الإجازة</option></select></label>
+<label>اسم المجاز<input id="student" required maxlength="140" autocomplete="off" placeholder="الاسم كما سيظهر في الإجازة"></label>
+<label>طريقة إدخال التاريخ<select id="calendar"><option value="g">ميلادي</option><option value="h">هجري (أم القرى)</option></select></label><label id="greg-field">التاريخ الميلادي<input id="date" type="date" required min="1938-01-01" max="2076-11-01"></label><label id="hijri-field" hidden>التاريخ الهجري<input id="hijri-date" placeholder="١٣-٠٧-١٤٤٨" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+<div id="date-result" class="date-result" aria-live="polite"></div>
+<div class="actions"><button id="preview-single" type="submit">معاينة</button><button id="export-single" class="primary" type="button" disabled>تصدير PDF</button></div>
+</form></section>
+<section class="panel" aria-labelledby="batch-title"><h2 id="batch-title">إصدار دفعة من إكسل</h2><p>نزّل النموذج، وأدخل رمز القالب واسم المجاز وتاريخ الإجازة الميلادي. يُحتسب اليوم والتاريخ الهجري تلقائيًا.</p>
+<div class="actions"><button id="sample" type="button" disabled>تنزيل نموذج إكسل</button><label class="button file" id="sheet-label">اختيار ملف الطلاب<input id="sheet" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled></label></div>
+<label class="auto-export"><input id="auto-export" type="checkbox" checked> تنزيل الدفعة تلقائيًا بعد نجاح التحقق</label><ol id="batch-errors" class="errors" hidden></ol><div id="batch-result" class="date-result" aria-live="polite"></div>
+<div id="batch-table-wrap" hidden><table><thead><tr><th>المجاز</th><th>الإجازة</th><th>التاريخ</th></tr></thead><tbody id="batch-table"></tbody></table></div>
+<div class="actions"><button id="batch-preview" type="button" disabled>معاينة أول إجازة</button><button id="batch-export" class="primary" type="button" disabled>تصدير الدفعة PDF</button></div></section>
+</div>
+<section class="panel preview" aria-labelledby="preview-title"><h2 id="preview-title">معاينة الإجازة</h2><div id="preview"><p>ستظهر الإجازة هنا قبل التصدير.</p></div></section>
+</div>
+</main>
+<script defer src="../vendor/jszip.min.js"></script><script defer src="../vendor/jspdf.umd.min.js"></script><script defer src="../vendor/html2canvas.min.js"></script><script defer src="office.js"></script>
+</body></html>
