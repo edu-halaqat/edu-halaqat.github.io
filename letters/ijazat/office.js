@@ -90,7 +90,15 @@ function validateRecord(id,name,when,excel1904){const key=num(id).replace(/^0+(?
  return {t,student:safeName(name),date:getDate(when,excel1904)};
 }
 function clearPreview(){state.nextPreview++;$('preview').replaceChildren(mk('p','ستظهر الإجازة هنا قبل التصدير.'))}
-function syncSingle(){let msg='';try{const d=calendarDate();msg=d.day+' · '+d.hijri+'هـ · '+d.greg+'م'}catch{}$('date-result').textContent=msg;try{single();$('export-single').disabled=state.busy}catch{$('export-single').disabled=true}}
+function displayDate(date,unit){
+ const group=mk('span','','rtl-date');group.dir='rtl';
+ date.split('-').forEach((part,i)=>{
+  if(i)group.append(mk('span','-'));
+  const digits=mk('bdi',part);digits.dir='ltr';group.append(digits);
+ });
+ group.append(mk('span',unit));return group
+}
+function syncSingle(){const result=$('date-result');result.replaceChildren();try{const d=calendarDate();result.append(d.day+' · ',displayDate(d.hijri,'هـ'),' · ',displayDate(d.greg,'م'))}catch{}try{single();$('export-single').disabled=state.busy}catch{$('export-single').disabled=true}}
 function single(){return validateRecord($('template').value,$('student').value,calendarDate().iso)}
 function paper(r){
  const root=mk('div','','certificate'),bg=mk('img'),body=mk('div','','certificate-body'),foot=mk('div','','certificate-footer');
@@ -99,26 +107,44 @@ function paper(r){
  for(const para of r.t.paragraphs){
   const p=mk('p','',para.center?'center':'');
   p.style.fontSize=para.size+'px';p.style.lineHeight=para.leading;
-  for(const [s,k] of para.runs){if(k==='normal'){p.append(document.createTextNode(s));continue;}const span=mk('span',k==='name'?r.student:s,'gold');if(k==='name')span.style.fontSize=(para.nameSize??11)+'px';p.append(span)}
+  for(const [s,k] of para.runs){if(k==='normal'){p.append(document.createTextNode(s));continue;}const span=mk('span',k==='name'?r.student:s,'gold');if(k==='name')span.classList.add('recipient');p.append(span)}
   body.append(p)
  }
  foot.append(document.createTextNode('تمت الختمة في حلقات: '),mk('span','بر الوالدين','gold'),document.createTextNode(' التابعة لفرع جمعية تعلم للقرآن الكريم وعلومه بالمدينة المنورة يوم: '+r.date.day+' بتاريخ: '));
  for(const [date,unit] of [[r.date.hijri,'هـ'],[r.date.greg,'م']]){
   if(unit==='م')foot.append(document.createTextNode(' الموافق: '));
-  const b=mk('bdi',date,'gold');b.dir='ltr';foot.append(b,mk('span',unit,'gold'))
+  const stampDate=displayDate(date,unit);stampDate.classList.add('gold');foot.append(stampDate)
  }
  foot.append(document.createTextNode('.'));
  return root
+}
+function fitBody(body,paragraphs){
+ // The approved reference ends just above the endorsements, which start at y=630.
+ const target=611, end=()=>body.offsetTop+body.offsetHeight;
+ const draw=(scale,extra)=>[...body.children].forEach((p,i)=>{
+   const spec=paragraphs[i], size=Math.min(18,spec.size*scale);
+   p.style.fontSize=size.toFixed(3)+'px';
+   p.style.lineHeight=(Math.max(1.14,spec.leading)+extra).toFixed(3);
+   p.style.marginBottom=i===0?'3px':i===paragraphs.length-3?'7px':'2px';
+   const name=p.querySelector('.recipient');
+   if(name)name.style.fontSize=(size*Math.min(1,(spec.nameSize??spec.size)/spec.size)).toFixed(3)+'px';
+ });
+ const largest=(lo,hi,paint)=>{
+   paint(lo);if(end()>target)return lo;
+   for(let i=0;i<12;i++){const mid=(lo+hi)/2;paint(mid);if(end()<=target)lo=mid;else hi=mid}
+   return lo
+ };
+ const scale=largest(.76,1.30,s=>draw(s,.06));
+ const extra=largest(.06,.42,e=>draw(scale,e));
+ draw(scale,extra);
+ if(end()>target)throw Error('لم يتسع نص الإجازة في الصفحة.');
 }
 async function makeCanvas(r,scale=2){const stage=mk('div','','render-stage'),root=paper(r);stage.append(root);document.body.append(stage);
  try{
   await document.fonts.load('12px Yamama','الحمد لله رب العالمين');
   await root.querySelector('img').decode();
   const b=root.querySelector('.certificate-body');
-  for(let i=0;i<24 && b.offsetTop+b.offsetHeight>619;i++){
-   for(const p of b.children)p.style.fontSize=(Number.parseFloat(p.style.fontSize)*.985).toFixed(2)+'px'
-  }
-  if(b.offsetTop+b.offsetHeight>624)throw Error('لم يتسع نص الإجازة في الصفحة.');
+  fitBody(b,r.t.paragraphs);
   return await html2canvas(root,{scale,backgroundColor:'#ffffff',logging:false,imageTimeout:8000,removeContainer:true,windowWidth:1000,windowHeight:1000})
  }finally{stage.remove()}
 }

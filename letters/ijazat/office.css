@@ -4,3 +4,5 @@
 @media(max-width:800px){.workspace{grid-template-columns:1fr}.setup{display:block}.setup .actions{margin-top:8px}}@media(max-width:420px){header{align-items:start;flex-direction:column}main{padding:12px 9px}.panel{padding:12px}}
 
 .auto-export{display:flex;align-items:center;gap:7px;font-size:15px}.auto-export input{width:auto;display:inline-block}
+
+.rtl-date{display:inline-flex;direction:rtl;white-space:nowrap;vertical-align:baseline;unicode-bidi:isolate;gap:0}
