@@ -1,6 +1,6 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261215-mushaf2';
+window.__SanabilLiveBuild='20261223-complex-plan1';
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
   try{localStorage.setItem(THEME_KEY,dark?'dark':'light')}catch{}};
@@ -3142,25 +3142,141 @@ const sanabilPlanCatalogHtml=(methods=[])=>{
 };
 
 const scopeStudentsToPlanCircle=(records,circleId)=>records.filter(student=>student.circle_id===circleId);
+const complexPlanStages=[{id:'secondary',name:'الثانوية'},{id:'middle',name:'المتوسطة'},
+ {id:'primary_upper',name:'الابتدائية العليا'},{id:'foundations',name:'التأسيس (الابتدائية الدنيا)'}];
+const complexPlanGrades=[{id:'excellent',name:'ممتاز'},{id:'very_good',name:'جيد جدًا'},{id:'good',name:'جيد'}];
+const complexPlanStageHint=value=>{
+ const stage=String(value||'').trim();
+ if(['ثانوي','الثانوي','الثانوية'].includes(stage))return 'secondary';
+ if(['متوسط','المتوسط','المتوسطة'].includes(stage))return 'middle';
+ if(['الابتدائية العليا','ابتدائي عليا'].includes(stage))return 'primary_upper';
+ if(['الابتدائية الدنيا','التأسيس','ابتدائي دنيا'].includes(stage))return 'foundations';
+ return '';
+};
+const complexPlanUnits=[
+ {id:'lines',name:'أسطر'},{id:'pages',name:'صفحات'},{id:'ayahs',name:'آيات'},{id:'surahs',name:'سور'},
+ {id:'juz',name:'أجزاء'},{id:'hizb',name:'أحزاب'},{id:'half_hizb',name:'أنصاف أحزاب'},{id:'quarter_hizb',name:'أرباع أحزاب'}
+];
+const complexPlanDirections=[{id:'toward_nas',name:'نحو الناس'},{id:'toward_fatiha',name:'نحو الفاتحة'}];
+const complexPlanNames={memorization:'الحفظ الجديد',recent:'المراجعة الصغرى',major:'المراجعة الكبرى'};
+const complexPlanDefault=(id,manage=false)=>rpcDirect('get_complex_plan_default',{p_complex_id:id,p_manage:manage});
+const complexPlanEditorControl=()=>button('الخطة العامة للمجمع','complex-plan-default');
+const complexPlanPlanAmount=t=>t?(String(t.amount)+' '+(complexPlanUnits.find(u=>u.id===t.unit)?.name||'')):'غير مفعّلة';
+const renderComplexPlanReference=(label,body)=>body?'<details><summary>'+esc(label)+'</summary><p style="white-space:pre-line">'+esc(body)+'</p></details>':'';
+async function openComplexPlanEditor(root,complex){
+ if(!complex)throw Error('لا يوجد مجمع متاح.');
+ const b=modal('الخطة العامة للمجمع');
+ const stateBox=document.createElement('div');stateBox.setAttribute('aria-live','polite');
+ b.append(stateBox);stateBox.textContent='جارٍ تحميل خطة '+complex.name+'…';
+ let state;
+ const render=()=>{
+   const draft=state.draft||state.approved||{name:'خطة '+complex.name};
+   const tracks=['memorization','recent','major'].map(k=>{
+     const t=draft[k]||{}, review=k!=='memorization', required=review&&state.requireReviews;
+     if(!review&&draft.boundaries)return '<fieldset class="sl-plan-builder"><legend>الحفظ الجديد</legend>'
+       +select('اتجاه الحفظ',k+'Direction',complexPlanDirections,t.direction||'')
+       +'<p class="sl-help">يُحدد المقدار من حدود المرحلة والتقدير أدناه.</p></fieldset>';
+     const units=complexPlanUnits.filter(u=>k==='major'?u.id!=='lines':k==='recent'?['pages','ayahs','surahs'].includes(u.id):['lines','pages','ayahs','surahs'].includes(u.id));
+     return '<fieldset class="sl-plan-builder"><legend>'+esc(complexPlanNames[k])+'</legend>'
+       +(review?'<label><input name="'+k+'Enabled" type="checkbox" '+(draft[k]?'checked ':'')+(required?'aria-describedby="complex-required-reviews"':'')+'> إدراج '+esc(complexPlanNames[k])+' في الخطة</label>':'')
+       +'<div class="form-grid two">'+select('الوحدة',k+'Unit',units,t.unit||'')
+       +field('المقدار اليومي',k+'Amount','number',t.amount??'','min="1" max="45" step="1"')
+       +(k==='recent'?'':select('الاتجاه',k+'Direction',complexPlanDirections,t.direction||''))
+       +'</div></fieldset>';
+   }).join('');
+   const boundaries=draft.boundaries?'<fieldset class="sl-plan-builder"><legend>حدود الحفظ حسب المرحلة والتقدير</legend>'
+     +complexPlanStages.map(st=>'<h4>'+esc(st.name)+'</h4><div class="form-grid two">'+complexPlanGrades.map(gr=>{
+       const key=st.id+'_'+gr.id, t=draft.boundaries[st.id]?.[gr.id]||{};
+       return select(gr.name+' · الوحدة',key+'Unit',complexPlanUnits.slice(0,2),t.unit||'')
+         +field(gr.name+' · المقدار',key+'Amount','number',t.amount??'','required min="1" max="45" step="1"');
+     }).join('')+'</div>').join('')
+     +'<p class="sl-help">هذه الحدود تحدد مقدار الحفظ عند اختيار المرحلة والتقدير. استخدم «خطة خاصة» عندما ينص المرجع على أن يحدد المعلم المقدار.</p></fieldset>':'';
+   stateBox.innerHTML='<p class="sl-rule-note"><b>'+esc(complex.name)+'</b> · '+(state.approved?'مفعّلة للطلاب بلا خطة قائمة':'مسودة غير مفعّلة')
+     +'</p><form><p>لا تتأثر الخطط أو الحصائل الحالية. عند إعداد خطة لأول مرة تُقترح هذه الخطة؛ يستطيع المعلم اختيار خطة خاصة أو علاجية بدلًا منها.</p>'
+     +field('اسم الخطة','name','text',draft.name,'required maxlength="120"')
+     +(state.requireReviews?'<p id="complex-required-reviews" class="sl-help">حدد المراجعة الصغرى والكبرى كلًّا على حدة قبل الاعتماد.</p>':'')
+     +renderComplexPlanReference('مرجع الحفظ',draft.memorizationPolicy)
+     +renderComplexPlanReference('مرجع المراجعة',draft.reviewPolicy)+tracks+boundaries
+     +'<div class="sl-toolbar">'+button('حفظ مسودة','complex-draft')+button('اعتمادها خطة افتراضية','complex-approve')
+     +(state.approved?button('إيقاف الافتراضية','complex-disable'):'')+'</div></form>';
+   const form=stateBox.querySelector('form');
+   form.addEventListener('submit',event=>event.preventDefault());
+   let busy=false;
+   const save=async mode=>{
+     if(busy)return;
+     let config=null;
+     if(mode!=='disable'){
+       if(!form.reportValidity())return;
+       config={...draft,name:val(form,'name').trim()};
+       for(const k of ['memorization','recent','major']){
+         if(k==='memorization'&&draft.boundaries){
+           const direction=val(form,k+'Direction');config[k]=direction?{direction}:null;continue;
+         }
+         const unit=val(form,k+'Unit'), amount=Number(val(form,k+'Amount')), direction=k==='recent'?null:val(form,k+'Direction');
+         const use=k==='memorization'?!!(unit||amount||direction):form.elements[k+'Enabled'].checked;
+         if(use&&(!unit||!Number.isInteger(amount)||amount<1||amount>45||(k!=='recent'&&!direction)))
+           throw Error('استكمل الوحدة والمقدار والاتجاه في قسم '+complexPlanNames[k]+'.');
+         config[k]=use?{unit,amount,...(direction?{direction}:{})}:null;
+       }
+       if(draft.boundaries)config.boundaries=Object.fromEntries(complexPlanStages.map(st=>[st.id,
+         Object.fromEntries(complexPlanGrades.map(gr=>{const key=st.id+'_'+gr.id;
+           return [gr.id,{unit:val(form,key+'Unit'),amount:Number(val(form,key+'Amount'))}];
+         }))]));
+     }
+     if(mode==='approve'&&!confirm('تفعيل الافتراضية لهذا المجمع فقط، دون تغيير الخطط أو الحصائل الحالية؟'))return;
+     if(mode==='disable'&&!confirm('إيقاف الافتراضية دون تعديل خطط أي طالب حالي؟'))return;
+     busy=true;
+     const controls=Array.from(form.elements);controls.forEach(e=>{e.disabled=true});
+     try {
+       state=await rpcDirect('set_complex_plan_default',{p_complex_id:complex.id,p_expected_revision:state.revision,p_action:mode,p_draft:config});
+       render();msg(stateBox,mode==='draft'?'حُفظت المسودة دون تغيير الخطة المفعلة.':mode==='approve'?'اعتُمدت الخطة الافتراضية للمجمع.':'أُوقفت الخطة الافتراضية. الخطة المحفوظة متاحة للتعديل.');
+     } finally {busy=false;controls.forEach(e=>{e.disabled=false})}
+   };
+   for(const mode of ['draft','approve','disable'])action(stateBox,form.querySelector('[data-action="complex-'+mode+'"]'),()=>save(mode));
+ };
+ try{
+   state=await complexPlanDefault(complex.id,true);
+   if(!state?.canManage)throw Error('تعديل الخطة العامة خاص بمشرف المجمع والإدارة.');
+   render();
+ }catch(error){stateBox.textContent=error.message||'تعذر تحميل الخطة العامة.'}
+}
+
 async function plansPage(root){
  const scope=await lookups();
+ const accessInfo=await access();
+ const canManageComplexPlan=(accessInfo?.roles||[]).some(role=>['admin','manager','supervisor'].includes(role));
+ const manageDefault=complexId=>{
+   const complexes=scope.complexes||[];
+   if(complexId)return openComplexPlanEditor(root,complexes.find(c=>c.id===complexId));
+   const picker=modal('اختر مجمعًا لإدارة خطته');
+   picker.innerHTML=select('المجمع','complex',complexes)+button('فتح الخطة العامة','open-complex-plan');
+   action(picker,picker.querySelector('[data-action="open-complex-plan"]'),()=>{
+     const chosen=complexes.find(c=>c.id===val(picker,'complex'));
+     if(!chosen)throw Error('اختر المجمع أولًا.');
+     picker.closest('dialog').close();return openComplexPlanEditor(root,chosen);
+   });
+ };
+ const defaultButton=canManageComplexPlan&&(scope.complexes||[]).length?complexPlanEditorControl():'';
+ const bindComplexEditor=id=>action(root,root.querySelector('[data-action="complex-plan-default"]'),()=>manageDefault(id));
  // Catalog is available before a supervisor creates the first complex/circle/teacher/student.
  if(!scope.circles.length){
    const methods=await rpc('list_plan_methodologies',{}).catch(()=>[]);
-   root.innerHTML=sanabilPlanCatalogHtml(methods)+'<p class="sl-empty">ابدأ بإنشاء الحلقات ثم إضافة المعلمين والطلاب لتفعيل إنشاء الخطط.</p>';
+   root.innerHTML=defaultButton+sanabilPlanCatalogHtml(methods)+'<p class="sl-empty">ابدأ بإنشاء الحلقات ثم إضافة المعلمين والطلاب لتفعيل إنشاء الخطط.</p>';
+   bindComplexEditor();
    return;
  }
  if(scope.circles.every(c=>c.circle_type==='حلقات التلقين')){
    await talaqqinPlansPage(root,scope);
    const methods=await rpc('list_plan_methodologies',{}).catch(()=>[]);
-   root.insertAdjacentHTML('afterbegin',sanabilPlanCatalogHtml(methods));
+   root.insertAdjacentHTML('afterbegin',defaultButton+sanabilPlanCatalogHtml(methods));
+   bindComplexEditor();
    return;
  }
  const talaqqinCircles=new Set(scope.circles.filter(c=>c.circle_type==='حلقات التلقين').map(c=>c.id));
  const [allStudents,methodologies,actor]=await Promise.all([
-   rows('students','id,full_name,teacher_id,circle_id,current_surah,current_ayah,memorization_level',{active:true}),
+   rows('students','id,full_name,teacher_id,circle_id,current_surah,current_ayah,memorization_level,stage',{active:true}),
    rpc('list_plan_methodologies',{}).catch(()=>[]),
-   access()
+   accessInfo
  ]);
  const actorId=actor?.profile?.id||'';
  const actorRoles=new Set(actor?.roles||[]);
@@ -3178,9 +3294,11 @@ async function plansPage(root){
    ||planCircles.find(c=>allStudents.some(s=>s.active!==false&&s.circle_id===c.id))?.id
    ||planCircles[0]?.id||'';
  if(!selectedPlanCircle){
-   root.innerHTML=sanabilPlanCatalogHtml(methodologies)+'<p class="sl-empty">لا توجد حلقة قرآن مسندة إلى حسابك لإعداد خطط طلابها.</p>';
+   root.innerHTML=defaultButton+sanabilPlanCatalogHtml(methodologies)+'<p class="sl-empty">لا توجد حلقة قرآن مسندة إلى حسابك لإعداد خطط طلابها.</p>';
+   bindComplexEditor();
    return;
  }
+ const complexId=planCircles.find(c=>c.id===selectedPlanCircle)?.complex_id||'';
  const students=scopeStudentsToPlanCircle(allStudents,selectedPlanCircle).filter(s=>!talaqqinCircles.has(s.circle_id)).map(s=>{
    const direct=(scope.circleTeachers||[]).filter(x=>x.circle_id===s.circle_id&&x.active!==false)
      .sort((x,y)=>Number(y.is_primary===true)-Number(x.is_primary===true));
@@ -3198,8 +3316,9 @@ async function plansPage(root){
  if(!students.length){
    root.innerHTML='<div class="sl-toolbar sl-plan-circle-filter">'
      +select('الحلقة الحالية','planCircle',planCircles,selectedPlanCircle)
-     +'</div>'+sanabilPlanCatalogHtml(methodologies)
+     +defaultButton+'</div>'+sanabilPlanCatalogHtml(methodologies)
      +'<p class="sl-empty">لا يوجد طلاب نشطون في الحلقة المحددة. اختر حلقة أخرى أو أضف طلابًا لهذه الحلقة.</p>';
+   bindComplexEditor(complexId);
    const picker=root.querySelector('[name="planCircle"]');
    if(picker)picker.addEventListener('change',()=>{
      if(!planCircles.some(c=>c.id===picker.value))return;
@@ -3257,14 +3376,14 @@ async function plansPage(root){
    return levels.find(lv=>levelMatches(lv,Number(s),Number(a)||1))||null;
  };
  const methodologyByCode=code=>(methodologies||[]).find(x=>x.code===code);
- const methodLabel=p=>p?.methodology_code==='bir_alwalidayn'?'خطة حلقات بر الوالدين':p?.methodology_code==='aqom'?'برنامج أقوم':p?.methodology_code==='remedial'?'خطة علاجية':p?.methodology_code==='custom'?'خطة خاصة':'خطة خاصة';
+ const methodLabel=p=>p?.methodology_meta?.source==='complex_default'?(p.methodology_meta.name||'الخطة العامة للمجمع'):p?.methodology_code==='bir_alwalidayn'?'خطة حلقات بر الوالدين':p?.methodology_code==='aqom'?'برنامج أقوم':p?.methodology_code==='remedial'?'خطة علاجية':p?.methodology_code==='custom'?'خطة خاصة':'خطة خاصة';
  const targetMethodLabel=code=>code==='aqom'?'برنامج أقوم':'خطة حلقات بر الوالدين';
 
  root.innerHTML=`<div class="sl-toolbar sl-plan-circle-filter">${select('الحلقة الحالية','planCircle',planCircles,selectedPlanCircle)}</div>${staleAssignments?'<p role="alert" class="sl-rule-note">تنبيه: '+staleAssignments+' طالبًا لهم إسنادات معلمين قديمة. سيستخدم إنشاء الخطة المعلم الرسمي للحلقة، ولن تُعدّل السجلات التاريخية تلقائيًا.</p>':''}<section class="sl-session-head"><div><span class="sl-kicker">الخطة التعليمية</span><h2>بناء خطة الطالب</h2><p>الحفظ الجديد يحدد موضع تقدم الطالب، والمراجعة الصغرى تظل لصيقة بآخر موضع في الدرس، أما المراجعة الكبرى فتقبل السور والصفحات والآيات والأجزاء والأحزاب وأنصاف الأحزاب وأرباع الأحزاب.</p></div></section>
  <div class="sl-rule-note"><b>المراجعة الصغرى:</b> لا تختار لها سورة بداية ولا اتجاهًا؛ تبدأ من موضع نهاية درس اليوم وتتجه دائمًا نحو الناس بالمقدار المحدد، وتتحرك مع الدرس يومًا بيوم.</div>
  <div class="sl-rule-note"><b>المراجعة الكبرى:</b> يمكن ضبطها بالجزء أو الحزب أو نصف الحزب أو ربع الحزب، كما يمكن ضبطها بالسور أو الصفحات أو الآيات. وإذا انتهت المراجعة الصغرى داخل حزب أو بين حدَّين تحزيبيين، يضيف النظام المقدار الواقع بينها وبين أقرب تقسيم تلقائيًا؛ فلا يبقى محفوظ بلا مراجعة ولا يتكرر المقرر.</div>
  <div class="sl-rule-note"><b>أنواع الخطط:</b> اختر «خطة حلقات بر الوالدين» أو «برنامج أقوم» ليبني النظام الخطة وفق المنهج المعتمد حتى الختم، أو «خطة خاصة» لبناء خطة فردية بحسب مستوى الطالب وقدراته، أو «خطة علاجية» كخطة مؤقتة تهيئ الطالب للانتقال إلى أحد البرنامجين المعتمدين.</div>
- <div class="sl-toolbar">${button('إعداد خطة الطالب','bundle')}${button('إضافة مسار منفرد','new')}${actorRoles.has('admin')||actorRoles.has('manager')||actorRoles.has('supervisor')?button('أيام الإجازة والتقويم','calendar-days'):''}</div>${sanabilPlanCatalogHtml(methodologies)}<section class="sl-juz-exam-alerts" aria-live="polite"></section><div class="sl-data"></div><section class="sl-plan-archives"></section>`;
+ <div class="sl-toolbar">${button('إعداد خطة الطالب','bundle')}${button('إضافة مسار منفرد','new')}${defaultButton}${actorRoles.has('admin')||actorRoles.has('manager')||actorRoles.has('supervisor')?button('أيام الإجازة والتقويم','calendar-days'):''}</div>${sanabilPlanCatalogHtml(methodologies)}<section class="sl-juz-exam-alerts" aria-live="polite"></section><div class="sl-data"></div><section class="sl-plan-archives"></section>`;
 
  if(talaqqinCircles.size){
    const quranMarkup=root.innerHTML;
@@ -4044,6 +4163,81 @@ async function plansPage(root){
      msg(root,'تم إنشاء '+createdName+(code==='remedial'?' كخطة مؤقتة حتى جاهزية الطالب للانتقال إلى '+targetMethodLabel(val(form,'remedialTarget'))+'.':(finish?' · الختم المتوقع: '+finish+'.':'')));
    });
  };
+ // Make the complex approval the first choice only for a student without any active track.
+ // Personal/remedial plans continue through the existing safeguarded bundle dialog.
+ const openStudentPlan=async(initial={})=>{
+   let approved;
+   if(complexId&&navigator.onLine){
+     try{approved=await complexPlanDefault(complexId)}catch(error){
+       if(!['PGRST202','42883','42501'].includes(error?.code))console.warn('تعذر التحقق من الخطة العامة.',error);
+     }
+   }
+   const eligible=students.filter(s=>s.teacher_id&&!activePlans.some(p=>p.student_id===s.id));
+   const chosen=initial.studentId||focusStudent;
+   if(!approved?.approved||!eligible.length||(chosen&&!eligible.some(s=>s.id===chosen)))return createBundle(initial);
+   const config=approved.approved;
+   const b=modal('إعداد خطة الطالب');
+   const weekdays=commonDays(['5','6']);
+   b.innerHTML='<form><p class="sl-rule-note"><b>الافتراضية: '+esc(config.name)+'</b> · تنطبق عند إنشاء خطة لطالب بلا خطة نشطة.</p>'
+     +'<div class="form-grid two">'+select('الطالب','student',students.filter(s=>s.teacher_id).map(s=>({id:s.id,name:s.full_name})),chosen||eligible[0]?.id)
+     +field('تاريخ بدء الخطة','start','date',today(),'required')
+     +select('سورة البداية','surah',[])+select('آية البداية','ayah',[])
+     +(config.boundaries?select('المرحلة الدراسية','stage',complexPlanStages)+select('التقدير','grade',complexPlanGrades):'')
+     +'</div><p class="sl-help" data-complex-summary aria-live="polite"></p>'+weekdays
+     +'<div class="sl-toolbar"><button class="button button-primary" type="submit">إنشاء بالخطة العامة</button>'
+     +button('اختيار خطة خاصة أو علاجية','custom-complex-plan')+'</div></form>';
+   const form=b.querySelector('form');
+   const submitButton=form.querySelector('button[type="submit"]');
+   const output=form.querySelector('[data-complex-summary]');
+   let token=0;
+   const current=()=>students.find(person=>person.id===val(form,'student'));
+   const show=()=>{
+     const s=current();
+     const active=s&&activePlans.some(p=>p.student_id===s.id);
+     const bound=config.boundaries?.[val(form,'stage')]?.[val(form,'grade')];
+     submitButton.disabled=!s||active||!!(config.boundaries&&!bound);
+     output.textContent=active?'للطالب خطة قائمة. يمكنك اختيار خطة خاصة أو علاجية بدلًا منها مع حفظ سجله.'
+       :((config.boundaries&&!bound?'اختر المرحلة والتقدير لتحديد مقدار الحفظ.':
+          'الحفظ الجديد: '+complexPlanPlanAmount(bound||config.memorization)+' يوميًا.')+
+         ' المراجعة الصغرى: '+complexPlanPlanAmount(config.recent)+'؛ المراجعة الكبرى: '+complexPlanPlanAmount(config.major)+'.');
+   };
+   const selectStudent=async()=>{
+     const tick=++token,person=current();
+     if(config.boundaries){form.elements.stage.value=complexPlanStageHint(person?.stage);form.elements.grade.value=''}
+     submitButton.disabled=true;
+     const position=await studentStart(person);
+     if(tick!==token||!form.isConnected)return;
+     form.elements.surah.value=position?String(position.surahNo):'';
+     form.elements.surah.dispatchEvent(new Event('change'));
+     if(position)form.elements.ayah.value=String(position.ayahNo);
+     show();
+   };
+   await quranPair(form);
+   form.elements.surah.prepend(new Option('اختر سورة البداية',''));
+   form.elements.student.addEventListener('change',()=>selectStudent().catch(e=>msg(b,e.message,true)));
+   form.elements.stage?.addEventListener('change',show);form.elements.grade?.addEventListener('change',show);
+   await selectStudent();
+   action(b,form.querySelector('[data-action="custom-complex-plan"]'),()=>{
+     const s=current();
+     if(!s)throw Error('اختر الطالب أولًا.');
+     const mem=activePlans.find(p=>p.student_id===s.id&&p.type==='memorization');
+     b.closest('dialog').close();
+     return createBundle({studentId:s.id,methodology:'custom',...(mem?{replaceFromPlanId:mem.id}:{})});
+   });
+   submit(form,async()=>{
+     const s=current();
+     if(!s?.teacher_id||activePlans.some(p=>p.student_id===s.id))throw Error('الخطة العامة مخصصة لطالب بلا خطة قائمة.');
+     if(config.boundaries&&!(form.elements.stage.value&&form.elements.grade.value))throw Error('اختر المرحلة الدراسية والتقدير.');
+     const startSurah=Number(val(form,'surah')),startAyah=Number(val(form,'ayah'));
+     if(!startSurah||!startAyah)throw Error('اختر سورة البداية والآية.');
+     const excluded=week.filter(([id])=>form.querySelector('[name="wd'+id+'"]').checked).map(([id])=>Number(id));
+     if(excluded.length===7)throw Error('لا يمكن اختيار جميع الأيام إجازة.');
+     await rpcDirect('apply_complex_plan_default',{p_student_id:s.id,p_teacher_id:s.teacher_id,
+       p_start_date:val(form,'start'),p_excluded_weekdays:excluded,p_start_surah:startSurah,p_start_ayah:startAyah,
+       p_approved_revision:approved.approvedRevision,p_stage:form.elements.stage?.value||null,p_grade:form.elements.grade?.value||null});
+     b.closest('dialog').close();await load();msg(root,'أُنشئت خطة الطالب وفق الافتراضية المعتمدة للمجمع.');
+   });
+ };
  const showExamAlerts=async()=>{
    const target=root.querySelector('.sl-juz-exam-alerts');
    if(!target)return;
@@ -4087,13 +4281,14 @@ async function plansPage(root){
    plansPage(root).catch(e=>msg(root,e.message,true));
  });
  action(root,root.querySelector('[data-action="new"]'),createSingle);
- action(root,root.querySelector('[data-action="bundle"]'),createBundle);
+ bindComplexEditor(complexId);
+ action(root,root.querySelector('[data-action="bundle"]'),()=>openStudentPlan());
  action(root,root.querySelector('[data-action="calendar-days"]'),async()=>{
    if(!window.SanabilPlanCalendar)throw Error('تعذر تحميل تقويم الإجازات. حدّث الصفحة ثم أعد المحاولة.');
    await window.SanabilPlanCalendar.open({selectedCircle:selectedPlanCircle});
  });
  await load();await showExamAlerts();
- if(root.dataset.focusStudent&&focusStudent&&!activePlans.some(p=>p.student_id===focusStudent))await createBundle();
+ if(root.dataset.focusStudent&&focusStudent&&!activePlans.some(p=>p.student_id===focusStudent))await openStudentPlan({studentId:focusStudent});
 }
 
 // Preserve a teacher's chosen circle/date between the attendance and outcomes tabs.
