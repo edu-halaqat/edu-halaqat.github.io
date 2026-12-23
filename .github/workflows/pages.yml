@@ -203,11 +203,11 @@ jobs:
                   js=read(script).decode()
                   assert 'userWhatsAppDialog' in js and expected in js
                   assert 'loadCircleSessionData' in js
-                  if expected == '20261223-complex-plan1':
+                  if expected == '20261223-complex-plan2':
                       assert 'mushaf.open' in js
-                      assert '/sanabil-mushaf.js?v=20261223-complex-plan1' in html
-                      assert b'countMarks' in read('/sanabil-mushaf.js?v=20261223-complex-plan1')
-                      assert b'gradeFromMushaf:' in read('/sanabil-quick-outcomes.js?v=20261223-complex-plan1')
+                      assert '/sanabil-mushaf.js?v=20261223-complex-plan2' in html
+                      assert b'countMarks' in read('/sanabil-mushaf.js?v=20261223-complex-plan2')
+                      assert b'gradeFromMushaf:' in read('/sanabil-quick-outcomes.js?v=20261223-complex-plan2')
                       assert '/sanabil-mushaf.css?v=2' in html
                       mush_css=read('/sanabil-mushaf.css?v=2')
                       style=re.search(r'href="(/sanabil-identity\.css\?v=[^"]+)"',html)
