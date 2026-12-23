@@ -37,7 +37,7 @@ assert.equal(js.split("students.find(s=>s.id===val(form,'student')&&s.circle_id=
   'both plan save routes must verify circle identity at submission');
 assert.ok(js.includes('const quranStudentIds=new Set(students.map(s=>s.id))'),
   'active plans must use the same selected-circle student IDs');
-assert.ok(js.includes("select('الحلقة الحالية','planCircle',planCircles,selectedPlanCircle)"),
+assert.ok(js.includes("scopePicker(planCircles,selectedPlanCircle)"),
   'user must be able to choose an explicit circle');
 assert.ok(js.includes("const teacherOnly=actorRoles.has('teacher')"),
   'teacher may not list arbitrary circles in the scope selector');
@@ -45,7 +45,7 @@ assert.ok(js.includes('assignedCircleIds.has(c.id)'),
   'teacher circle choices must respect official teacher assignments');
 assert.ok(js.includes('localStorage.setItem(outcomeCircleKey,chosen)'),
   'the chosen planning circle must stay in sync with daily outcomes');
-assert.ok(js.includes('if(!planCircles.some(c=>c.id===chosen))return;'),
+assert.ok(js.includes('circles.some(c=>c.id===chosen)'),
   'reject stale or injected unassigned circle selections');
 
 assert.match(css,/html\[data-sanabil-theme="dark"\] body > \.sl-dialog \.sl-body form :is\(\s*fieldset\.sl-plan-builder/);

@@ -1,6 +1,6 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261223-complex-plan1';
+window.__SanabilLiveBuild='20261223-complex-plan2';
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
   try{localStorage.setItem(THEME_KEY,dark?'dark':'light')}catch{}};
@@ -3258,18 +3258,50 @@ async function plansPage(root){
  };
  const defaultButton=canManageComplexPlan&&(scope.complexes||[]).length?complexPlanEditorControl():'';
  const bindComplexEditor=id=>action(root,root.querySelector('[data-action="complex-plan-default"]'),()=>manageDefault(id));
+ const scopeKey='sanabil_plan_scope_v1:'+(accessInfo?.profile?.id||'');
+ const wholeChoices=canManageComplexPlan?(scope.complexes||[]).map(c=>({id:'complex:'+c.id,name:'المجمع كاملًا · '+c.name,complex:c})):[];
+ const currentWhole=wholeChoices.find(c=>c.id===localStorage.getItem(scopeKey));
+ const scopePicker=(circles,current)=>wholeChoices.length
+   ?select('نطاق الخطة','planCircle',[...wholeChoices,...circles],current)
+   :select('الحلقة الحالية','planCircle',circles,current);
+ const bindScopePicker=(circles,onCircle)=>{
+   root.querySelector('[name="planCircle"]')?.addEventListener('change',event=>{
+     const chosen=event.currentTarget.value;
+     if(wholeChoices.some(c=>c.id===chosen)){
+       localStorage.setItem(scopeKey,chosen);
+       plansPage(root).catch(e=>msg(root,e.message,true));
+     }else if(circles.some(c=>c.id===chosen)){
+       localStorage.removeItem(scopeKey);onCircle(chosen);
+     }
+   });
+ };
+ if(currentWhole){
+   const circles=scope.circles.filter(c=>c.circle_type!=='حلقات التلقين');
+   root.innerHTML='<div class="sl-toolbar sl-plan-circle-filter">'+scopePicker(circles,currentWhole.id)+'</div>'+
+     '<section class="sl-session-head"><div><span class="sl-kicker">نطاق الخطة: المجمع كاملًا</span><h2>'+esc(currentWhole.complex.name)+'</h2>'+
+     '<p>أنشئ خطة افتراضية لجميع حلقات القرآن في هذا المجمع دون اختيار حلقة. الخطط والحصائل الحالية لا تتغير.</p></div></section>'+
+     '<div class="sl-toolbar">'+defaultButton+'</div>';
+   bindComplexEditor(currentWhole.complex.id);
+   bindScopePicker(circles,chosen=>{
+     const actorId=accessInfo?.profile?.id||'';
+     localStorage.setItem('sanabil_plan_selected_circle_v1:'+actorId,chosen);
+     localStorage.setItem('sanabil_outcome_selected_circle_v1:'+actorId,chosen);
+     plansPage(root).catch(e=>msg(root,e.message,true));
+   });
+   return;
+ }
  // Catalog is available before a supervisor creates the first complex/circle/teacher/student.
  if(!scope.circles.length){
    const methods=await rpc('list_plan_methodologies',{}).catch(()=>[]);
-   root.innerHTML=defaultButton+sanabilPlanCatalogHtml(methods)+'<p class="sl-empty">ابدأ بإنشاء الحلقات ثم إضافة المعلمين والطلاب لتفعيل إنشاء الخطط.</p>';
-   bindComplexEditor();
+   root.innerHTML=(wholeChoices.length?'<div class="sl-toolbar sl-plan-circle-filter">'+scopePicker([],'')+'</div>':'')+defaultButton+sanabilPlanCatalogHtml(methods)+'<p class="sl-empty">ابدأ بإنشاء الحلقات ثم إضافة المعلمين والطلاب لتفعيل إنشاء الخطط.</p>';
+   bindComplexEditor();bindScopePicker([],()=>{});
    return;
  }
  if(scope.circles.every(c=>c.circle_type==='حلقات التلقين')){
    await talaqqinPlansPage(root,scope);
    const methods=await rpc('list_plan_methodologies',{}).catch(()=>[]);
-   root.insertAdjacentHTML('afterbegin',defaultButton+sanabilPlanCatalogHtml(methods));
-   bindComplexEditor();
+   root.insertAdjacentHTML('afterbegin',(wholeChoices.length?'<div class="sl-toolbar sl-plan-circle-filter">'+scopePicker([],'')+'</div>':'')+defaultButton+sanabilPlanCatalogHtml(methods));
+   bindComplexEditor();bindScopePicker([],()=>{});
    return;
  }
  const talaqqinCircles=new Set(scope.circles.filter(c=>c.circle_type==='حلقات التلقين').map(c=>c.id));
@@ -3294,8 +3326,8 @@ async function plansPage(root){
    ||planCircles.find(c=>allStudents.some(s=>s.active!==false&&s.circle_id===c.id))?.id
    ||planCircles[0]?.id||'';
  if(!selectedPlanCircle){
-   root.innerHTML=defaultButton+sanabilPlanCatalogHtml(methodologies)+'<p class="sl-empty">لا توجد حلقة قرآن مسندة إلى حسابك لإعداد خطط طلابها.</p>';
-   bindComplexEditor();
+   root.innerHTML=(wholeChoices.length?'<div class="sl-toolbar sl-plan-circle-filter">'+scopePicker([],'')+'</div>':'')+defaultButton+sanabilPlanCatalogHtml(methodologies)+'<p class="sl-empty">لا توجد حلقة قرآن مسندة إلى حسابك لإعداد خطط طلابها.</p>';
+   bindComplexEditor();bindScopePicker([],()=>{});
    return;
  }
  const complexId=planCircles.find(c=>c.id===selectedPlanCircle)?.complex_id||'';
@@ -3315,14 +3347,12 @@ async function plansPage(root){
 
  if(!students.length){
    root.innerHTML='<div class="sl-toolbar sl-plan-circle-filter">'
-     +select('الحلقة الحالية','planCircle',planCircles,selectedPlanCircle)
+     +scopePicker(planCircles,selectedPlanCircle)
      +defaultButton+'</div>'+sanabilPlanCatalogHtml(methodologies)
      +'<p class="sl-empty">لا يوجد طلاب نشطون في الحلقة المحددة. اختر حلقة أخرى أو أضف طلابًا لهذه الحلقة.</p>';
    bindComplexEditor(complexId);
-   const picker=root.querySelector('[name="planCircle"]');
-   if(picker)picker.addEventListener('change',()=>{
-     if(!planCircles.some(c=>c.id===picker.value))return;
-     localStorage.setItem(planCircleKey,picker.value);localStorage.setItem(outcomeCircleKey,picker.value);
+   bindScopePicker(planCircles,chosen=>{
+     localStorage.setItem(planCircleKey,chosen);localStorage.setItem(outcomeCircleKey,chosen);
      plansPage(root).catch(e=>msg(root,e.message,true));
    });
    return;
@@ -3379,7 +3409,7 @@ async function plansPage(root){
  const methodLabel=p=>p?.methodology_meta?.source==='complex_default'?(p.methodology_meta.name||'الخطة العامة للمجمع'):p?.methodology_code==='bir_alwalidayn'?'خطة حلقات بر الوالدين':p?.methodology_code==='aqom'?'برنامج أقوم':p?.methodology_code==='remedial'?'خطة علاجية':p?.methodology_code==='custom'?'خطة خاصة':'خطة خاصة';
  const targetMethodLabel=code=>code==='aqom'?'برنامج أقوم':'خطة حلقات بر الوالدين';
 
- root.innerHTML=`<div class="sl-toolbar sl-plan-circle-filter">${select('الحلقة الحالية','planCircle',planCircles,selectedPlanCircle)}</div>${staleAssignments?'<p role="alert" class="sl-rule-note">تنبيه: '+staleAssignments+' طالبًا لهم إسنادات معلمين قديمة. سيستخدم إنشاء الخطة المعلم الرسمي للحلقة، ولن تُعدّل السجلات التاريخية تلقائيًا.</p>':''}<section class="sl-session-head"><div><span class="sl-kicker">الخطة التعليمية</span><h2>بناء خطة الطالب</h2><p>الحفظ الجديد يحدد موضع تقدم الطالب، والمراجعة الصغرى تظل لصيقة بآخر موضع في الدرس، أما المراجعة الكبرى فتقبل السور والصفحات والآيات والأجزاء والأحزاب وأنصاف الأحزاب وأرباع الأحزاب.</p></div></section>
+ root.innerHTML=`<div class="sl-toolbar sl-plan-circle-filter">${scopePicker(planCircles,selectedPlanCircle)}</div>${staleAssignments?'<p role="alert" class="sl-rule-note">تنبيه: '+staleAssignments+' طالبًا لهم إسنادات معلمين قديمة. سيستخدم إنشاء الخطة المعلم الرسمي للحلقة، ولن تُعدّل السجلات التاريخية تلقائيًا.</p>':''}<section class="sl-session-head"><div><span class="sl-kicker">الخطة التعليمية</span><h2>بناء خطة الطالب</h2><p>الحفظ الجديد يحدد موضع تقدم الطالب، والمراجعة الصغرى تظل لصيقة بآخر موضع في الدرس، أما المراجعة الكبرى فتقبل السور والصفحات والآيات والأجزاء والأحزاب وأنصاف الأحزاب وأرباع الأحزاب.</p></div></section>
  <div class="sl-rule-note"><b>المراجعة الصغرى:</b> لا تختار لها سورة بداية ولا اتجاهًا؛ تبدأ من موضع نهاية درس اليوم وتتجه دائمًا نحو الناس بالمقدار المحدد، وتتحرك مع الدرس يومًا بيوم.</div>
  <div class="sl-rule-note"><b>المراجعة الكبرى:</b> يمكن ضبطها بالجزء أو الحزب أو نصف الحزب أو ربع الحزب، كما يمكن ضبطها بالسور أو الصفحات أو الآيات. وإذا انتهت المراجعة الصغرى داخل حزب أو بين حدَّين تحزيبيين، يضيف النظام المقدار الواقع بينها وبين أقرب تقسيم تلقائيًا؛ فلا يبقى محفوظ بلا مراجعة ولا يتكرر المقرر.</div>
  <div class="sl-rule-note"><b>أنواع الخطط:</b> اختر «خطة حلقات بر الوالدين» أو «برنامج أقوم» ليبني النظام الخطة وفق المنهج المعتمد حتى الختم، أو «خطة خاصة» لبناء خطة فردية بحسب مستوى الطالب وقدراته، أو «خطة علاجية» كخطة مؤقتة تهيئ الطالب للانتقال إلى أحد البرنامجين المعتمدين.</div>
@@ -4272,10 +4302,7 @@ async function plansPage(root){
      });
    });
  };
- const planCirclePicker=root.querySelector('[name="planCircle"]');
- if(planCirclePicker)planCirclePicker.addEventListener('change',()=>{
-   const chosen=planCirclePicker.value;
-   if(!planCircles.some(c=>c.id===chosen))return;
+ bindScopePicker(planCircles,chosen=>{
    localStorage.setItem(planCircleKey,chosen);
    localStorage.setItem(outcomeCircleKey,chosen);
    plansPage(root).catch(e=>msg(root,e.message,true));
