@@ -203,15 +203,16 @@ jobs:
                   js=read(script).decode()
                   assert 'userWhatsAppDialog' in js and expected in js
                   assert 'loadCircleSessionData' in js
-                  if expected == '20261215-mushaf2':
+                  if expected == '20261223-complex-plan1':
                       assert 'mushaf.open' in js
-                      assert '/sanabil-mushaf.js?v=20261215-mushaf2' in html
-                      assert b'countMarks' in read('/sanabil-mushaf.js?v=20261215-mushaf2')
-                      assert b'gradeFromMushaf:' in read('/sanabil-quick-outcomes.js?v=20261215-mushaf2')
+                      assert '/sanabil-mushaf.js?v=20261223-complex-plan1' in html
+                      assert b'countMarks' in read('/sanabil-mushaf.js?v=20261223-complex-plan1')
+                      assert b'gradeFromMushaf:' in read('/sanabil-quick-outcomes.js?v=20261223-complex-plan1')
                       assert '/sanabil-mushaf.css?v=2' in html
                       mush_css=read('/sanabil-mushaf.css?v=2')
-                      assert '/sanabil-identity.css?v=42' in html
-                      assert b'grid-template-rows:subgrid;grid-row:span 7' in read('/sanabil-identity.css?v=42')
+                      style=re.search(r'href="(/sanabil-identity\.css\?v=[^"]+)"',html)
+                      assert style and b'grid-template-rows:subgrid;grid-row:span 7' in read(style.group(1))
+                      assert all(rpc in js for rpc in ('get_complex_plan_default','set_complex_plan_default','apply_complex_plan_default'))
                       assert b'.sm-word:focus-visible' in mush_css and b'outline:none!important' in mush_css
                       assert all(('data-kind='+kind+'] rect').encode() in mush_css for kind in ('doubt','error','tajweed'))
                       assert b'SanabilMushaf' in read('/guardian.html?verify='+expected)
