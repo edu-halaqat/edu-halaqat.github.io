@@ -17,19 +17,23 @@ const source=fs.readFileSync('sanabil-teacher-fast-path.js','utf8');
  assert.deepEqual(orders,['complex_id','complex_id']);assert.deepEqual(ranges,[[0,499],[500,999]]);
 
  for(const mode of ['general','fast','both']){
-  const dom=new JSDOM('<main id="root"><p>old home</p></main>',{url:'https://example.test',runScripts:'outside-only'}),w=dom.window;
-  w.eval(source);let renders=0;
+  const dom=new JSDOM('<main id="root"><h2 class="sl-dashboard-welcome">لوحة العمل</h2><div class="sl-quick-grid"><button>خطط الطلاب</button></div></main>',{url:'https://example.test',runScripts:'outside-only'}),w=dom.window;
+  w.eval(source);const routes=[];
   const root=w.document.querySelector('main');
   w.SanabilTeacherFastPath.choose('u','fast');
-  await w.SanabilTeacherFastPath.mountDashboard({root,access:{roles:['teacher']},user:'u',loadCircles:async()=>({circles:[{id:'c',complex_id:'g'}]}),loadModes:async()=>[{complex_id:'g',mode}],renderGeneral:async el=>{renders++;el.innerHTML='<input value="draft">'},navigate:()=>{}});
+  await w.SanabilTeacherFastPath.mountDashboard({root,access:{roles:['teacher']},user:'u',loadCircles:async()=>({circles:[{id:'c',complex_id:'g'}]}),loadModes:async()=>[{complex_id:'g',mode}],navigate:key=>routes.push(key)});
   assert.equal(root.querySelector('.sl-fast-entry').hidden,mode==='general');
   assert.equal(root.querySelector('.sl-fast-general').hidden,mode!=='general');
-  assert.equal(renders,mode==='general'?1:0,'general data loads only on opening');
+  assert.deepEqual(routes,[],'home never loads outcomes automatically');
+  const home=root.querySelector('.sl-quick-grid');assert(home&&!home.closest('[hidden]'),'home shortcuts stay visible');
   const buttons=root.querySelector('.sl-fast-switcher').children;
   assert.equal(buttons[0].hidden,mode==='general');assert.equal(buttons[1].hidden,mode==='fast');
   buttons[1].click();await Promise.resolve();
   assert.equal(root.querySelector('.sl-fast-general').hidden,mode==='fast','stored preference cannot override complex setting');
-  if(mode==='both'){buttons[0].click();buttons[1].click();assert.equal(renders,1,'reopening preserves form');assert.equal(root.querySelector('input').value,'draft')}
+  if(mode==='both'){buttons[0].click();buttons[1].click()}
+  assert(!home.closest('[hidden]'),'switching modes never hides the quick grid');
+  assert.deepEqual(routes,[],'switching modes does not navigate');
+  if(mode!=='fast'){root.querySelector('.sl-fast-general button').click();assert.deepEqual(routes,['outcomes']);}
   dom.window.close();
  }
  const dom=new JSDOM('<main><form><input value="unsaved"></form></main>',{url:'https://example.test',runScripts:'outside-only'}),w=dom.window;
