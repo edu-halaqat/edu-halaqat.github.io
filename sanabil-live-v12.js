@@ -174,7 +174,7 @@ async function quranPair(root,surahName='surah',ayahName='ayah',initial={}){
 const quranFields=(root,initial={})=>quranPair(root,'surah','ayah',initial);
 
 const qref=r=>r?(`${r.surahName||r.surah||'سورة'}: ${r.ayahNo||r.ayah||''}${r.pageNo?' (ص '+r.pageNo+')':''}`):'—';
-const unitAr={lines:'سطر',pages:'صفحة',ayahs:'آية',surahs:'سورة',juz:'جزء',hizb:'حزب',half_hizb:'نصف حزب',quarter_hizb:'ربع حزب'};
+const unitAr={lessons:'درس',lines:'سطر',pages:'صفحة',ayahs:'آية',surahs:'سورة',juz:'جزء',hizb:'حزب',half_hizb:'نصف حزب',quarter_hizb:'ربع حزب'};
 const directionAr={toward_nas:'نحو الناس',toward_fatiha:'نحو الفاتحة'};
 const segmentsOnlyText=segments=>Array.isArray(segments)&&segments.length?segments.map(s=>{const f=s.from||{},t=s.to||{},name=s.surahName||f.surahName||f.surah||'السورة';return `سورة ${name}: ${f.ayahNo||f.ayah||''}–${t.ayahNo||t.ayah||''}`}).join('، ثم '):'';
 const assignmentText=a=>{if(!a)return'لا يوجد مقرر';const fallback=segmentsOnlyText(a.segments)||(`${qref(a.from)} ← ${qref(a.to)}`),detail=a.displayLabel||fallback,meta=[];if(a.amount&&!String(a.displayLabel||'').startsWith('مراجعة المقدار المتاح'))meta.push(`${a.amount} ${unitAr[a.unit]||'وحدة'}`);if(a.direction&&a.planName!=='المراجعة الصغرى')meta.push(directionAr[a.direction]||a.direction);if(Number(a.cycleNo||1)>1)meta.push('الدورة '+a.cycleNo);if(Number(a.carryIn||0)>0)meta.push('كمية مرحّلة '+a.carryIn);return detail+(meta.length?' · '+meta.join(' · '):'')};
@@ -1952,9 +1952,52 @@ async function mountTeacherTools(root,a){
  root._openTeacherTool=open;
 }
 async function teacherViewModes(){return rows('complex_teacher_views','complex_id,mode')}
+const recitationTrackDefaults={
+ memorization:{label:'الحفظ الجديد',enabled:true},recentReview:{label:'المراجعة الصغرى',enabled:true},
+ review:{label:'المراجعة الكبرى',enabled:true}
+};
+function recitationOutcomeMetrics(student,current){
+ const m=normalizedMetrics(current), settings=recitationTrackSettings(student.recitationTrackSettings);
+ for(const k of ['memorization','recentReview','review'])if(!settings[k].enabled)m[k]=metricEmpty();
+ if(!settings.review.enabled)m.reviewPlans={};
+ return m;
+}
+const recitationTrackSettings=state=>Object.fromEntries(Object.entries(recitationTrackDefaults).map(([k,d])=>[
+ k,{label:typeof state?.[k]?.label==='string'&&state[k].label.trim()?state[k].label:d.label,enabled:state?.[k]?.enabled!==false}
+]));
+function applyRecitationTracks(student,settings){
+ const masks=recitationTrackSettings(settings);
+ const named=(plan,k)=>plan&&masks[k].enabled?{...plan,trackLabel:masks[k].label}:null;
+ const reviews=masks.review.enabled?(student.reviews||[]).map(plan=>({
+  ...plan,planName:masks.review.label!==recitationTrackDefaults.review.label
+   ?masks.review.label+((student.reviews||[]).length>1&&plan.planName?' · '+plan.planName:''):plan.planName
+ } )):[];
+ return {...student,memorization:named(student.memorization,'memorization'),
+  recentReview:named(student.recentReview,'recentReview'),reviews,review:reviews[0]||null,recitationTrackSettings:masks};
+}
+async function openRecitationTrackEditor(root,circle,date){
+ if(!circle||!date)throw Error('اختر الحلقة والتاريخ أولًا.');
+ if(!navigator.onLine)throw Error('يتطلب تعديل الأركان اتصالًا بالإنترنت.');
+ const args={p_circle_id:circle,p_date:date},day=await rpcDirect('get_day_types_guarded',args);
+ const oldSettings=recitationTrackSettings(day?.recitationTracks);
+ const d=modal('أركان التسميع اليومي');
+ d.innerHTML='<form><p>الإعداد لهذه الحلقة بتاريخ '+esc(date)+' فقط. تحدد الأركان التي يراها المعلم في الحصيلة اليومية. إعدادات الاختبارات لا تتغير.</p>'+
+  Object.entries(recitationTrackDefaults).map(([k,def])=>'<fieldset><legend>'+esc(def.label)+'</legend><label><input type="checkbox" name="'+k+'On" '+
+   (oldSettings[k].enabled?'checked':'')+'> تفعيل الركن</label>'+field('اسم الركن عند المعلم',k+'Label','text',oldSettings[k].label,'required maxlength="48"')+'</fieldset>').join('')+
+  '<p class="sl-help">يمكن تعديل التفعيل قبل بدء رصد الحصيلة. وتظل الأسماء قابلة للتعديل.</p><button type="submit" class="button button-primary">حفظ الأركان</button></form>';
+ const form=d.querySelector('form');
+ submit(form,async()=>{
+  const p_tracks=Object.fromEntries(Object.keys(oldSettings).map(k=>[k,{label:val(form,k+'Label').trim(),enabled:form.elements[k+'On'].checked}]));
+  await rpcDirect('set_circle_recitation_tracks_guarded',{...args,p_tracks});
+  await rpc('get_day_types_guarded',args);
+  d.closest('dialog')?.close();
+  msg(root,'حُفظت أركان التسميع للحلقة والتاريخ المحددين. أعد فتح الجلسة لرؤية الإعداد.');
+ });
+}
 async function outcomesPage(root){
  const liveSessionOpenedAt=performance.now();
  const [l,a]=await Promise.all([lookups(),access()]);
+ const canEditRecitationTracks=a?.roles?.some(role=>['admin','manager','supervisor'].includes(role));
  const freeLiveDemoEnabled=a?.roles?.some(role=>['admin','manager','supervisor','teacher'].includes(role))===true;
  const activeUserId=await window.SanabilOffline?.userId?.().catch(()=>null)||(await sb().auth.getSession()).data?.session?.user?.id||'anonymous';
  const activeSessionKey='sanabil_outcome_active_v2:'+activeUserId;
@@ -1964,7 +2007,7 @@ async function outcomesPage(root){
  const circleChoices=l.circles.map(c=>({...c,name:c.name+(circleCounts.has(c.id)?' · '+circleCounts.get(c.id)+' طالبًا':' · لا يوجد طلاب')}));
  const selectedSaved=localStorage.getItem(selectedCircleKey);
  const selectedDefault=l.circles.find(c=>c.id===selectedSaved)||l.circles.find(c=>(circleCounts.get(c.id)||0)>0)||l.circles[0];
- root.innerHTML=`<section class="sl-session-head"><div><span class="sl-kicker">جلسة الحلقة اليومية</span><h2>التحضير والحصيلة</h2><p>حضّر الطلاب جماعيًا، ثم قيّم كل مسار على حدة. إذا تعددت المراجعات الكبرى فلكل خطة تقدير مستقل وترحيل مستقل.</p></div></section><div class="sl-toolbar sl-session-filter">${select('الحلقة','circle',circleChoices,selectedDefault?.id||'')}${field('التاريخ','date','date',today())}${button('فتح جلسة اليوم','load')}${button('تحديث البيانات المحلية','prepare-offline')}${freeLiveDemoEnabled?button('التسميع المرئي','free-live-demo'):''}</div><div class="sl-data"></div>`;
+ root.innerHTML=`<section class="sl-session-head"><div><span class="sl-kicker">جلسة الحلقة اليومية</span><h2>التحضير والحصيلة</h2><p>حضّر الطلاب جماعيًا، ثم قيّم كل مسار على حدة. إذا تعددت المراجعات الكبرى فلكل خطة تقدير مستقل وترحيل مستقل.</p></div></section><div class="sl-toolbar sl-session-filter">${select('الحلقة','circle',circleChoices,selectedDefault?.id||'')}${field('التاريخ','date','date',today())}${button('فتح جلسة اليوم','load')}${canEditRecitationTracks?button('أركان التسميع اليومي','edit-recitation-tracks'):''}${button('تحديث البيانات المحلية','prepare-offline')}${freeLiveDemoEnabled?button('التسميع المرئي','free-live-demo'):''}</div><div class="sl-data"></div>`;
  // Restore an active visual-recitation invitation after returning from WhatsApp,
  // even if Android rebuilt the daily outcomes page or reloaded the PWA tab.
  if(freeLiveDemoEnabled&&window.SanabilFreeLive?.restore){
@@ -1993,6 +2036,7 @@ async function outcomesPage(root){
   if(!report.complete)throw Error('تم تحديث '+report.loaded+' من '+report.total+' مجموعة. احتفظ بالإنترنت لاستكمال تجهيز بقية الأيام.');
   msg(root,'بيانات الحلقة متاحة محليًا لهذه الأيام الثمانية. يحدثها التطبيق تلقائيًا عندما يتوفر الإنترنت.');
  });
+ action(root,root.querySelector('[data-action="edit-recitation-tracks"]'),()=>openRecitationTrackEditor(root,val(root,'circle'),val(root,'date')));
  action(root,root.querySelector('[data-action="load"]'),async()=>{
   const circle=val(root,'circle'),date=val(root,'date');if(!circle||!date)throw Error('اختر الحلقة والتاريخ');
   localStorage.setItem(selectedCircleKey,circle);
@@ -2276,7 +2320,8 @@ async function outcomesPage(root){
     await renderTalaqqin();
     return;
   }
-  let students=assignments;
+  const arkan=recitationTrackSettings(dayData?.recitationTracks);
+  let students=assignments.map(s=>activeKind(s.studentId)==='study'?applyRecitationTracks(s,arkan):s);
   const noScheduledAssignments=students.length>0&&students.every(s=>!s.memorization&&!s.recentReview&&!(s.reviews||[]).length)&&!(dayData.testReviews||[]).length;
   const renderStarted=performance.now();
   const box=root.querySelector('.sl-data'),gradeItems=['ممتاز','جيد جدًا','جيد','لم يسمع','لم يحفظ'];
@@ -2298,7 +2343,7 @@ async function outcomesPage(root){
       }))};
   });
   const stateBanner=(!navigator.onLine?'<div class="sl-outcome-info" role="status">وضع دون اتصال: البيانات محفوظة من آخر فتح؛ تظهر الحصائل الجديدة «معلقة» حتى يؤكدها الخادم.</div>':'')+(!students.length?'<div class="sl-outcome-info sl-outcome-info-empty" role="status">لا يوجد طلاب نشطون مسندون لهذه الحلقة. اختر حلقة أخرى، أو راجع إسناد الطلاب في صفحة الطلاب.</div>':
-    noScheduledAssignments?'<div class="sl-outcome-info" role="status">لا توجد مقررات مجدولة بتاريخ '+esc(date)+'؛ قد يكون يوم إجازة وفق الخطط. الطلاب وخططهم لم يُحذفوا.'+'</div>':'')+
+    noScheduledAssignments?'<div class="sl-outcome-info" role="status">'+(Object.values(arkan).some(x=>!x.enabled)?'لا توجد أركان تسميع مفعّلة لها مقرر في هذه الجلسة. يمكن تسجيل التحضير. ': 'لا توجد مقررات مجدولة بتاريخ ')+esc(date)+'؛ قد يكون يوم إجازة وفق الخطط. الطلاب وخططهم لم يُحذفوا.'+'</div>':'')+
     (readOnly?'<div class="sl-outcome-info sl-outcome-readonly" role="status">استعراض فقط: '+esc(sessionInfo?.reason||'جلسة الإدخال غير متاحة الآن')+'. لا يمكن تعديل التقديرات أو الحفظ.</div>':'');
   const metrics=new Map(students.map(s=>{
     const m=normalizedMetrics(s.recitationMetrics);
@@ -2400,7 +2445,7 @@ async function outcomesPage(root){
       '<div class="sl-track-head"><div class="sl-lesson-summary"><b>'+esc(title)+'</b>'+
       '<span class="sl-lesson-range" data-range-display="'+id+'">'+display+'</span></div>'+
       '<div class="sl-lesson-tools">'+button('فتح المصحف','mushaf-'+actionId)+
-      (allowRangeEdit&&a.dayId?'<button type="button" class="button button-soft sl-edit-daily-amount" data-action="adjust-'+id+'" aria-expanded="false">تعديل المقرر</button>':'')+
+      (allowRangeEdit&&a.dayId&&a.unit!=='lessons'?'<button type="button" class="button button-soft sl-edit-daily-amount" data-action="adjust-'+id+'" aria-expanded="false">تعديل المقرر</button>':'')+
       '</div></div>'+editor+
       '<div class="sl-grade-grid">'+gradeButtons(i,key,gradeValue(states[i],key))+'</div>'+metricControls(i,key)+'</section>';
   };
@@ -2513,8 +2558,12 @@ async function outcomesPage(root){
   const studentTracks=(s,i)=>{
     const kind=activeKind(s.studentId);
     if(!needsDayAttendance(kind))return '<p class="sl-day-kind-notice">'+esc(absenceNote(kind))+'</p>';
-    const reviews=(s.reviews||[]).map((a,j)=>track(a,i,'review:'+a.planId,a.planName||('المراجعة الكبرى '+(j+1)),`r-${i}-${j}`)).join('');
-    return (kind==='test'?'':track(s.memorization,i,'memorization','الحفظ الجديد',`m-${i}`))+track(s.recentReview,i,'recentReview','المراجعة الصغرى',`s-${i}`)+(reviews||'<section class="sl-track is-empty"><div class="sl-track-head"><b>المراجعة الكبرى</b><span>لا توجد خطة مراجعة كبرى لهذا اليوم</span></div></section>');
+    const settings=recitationTrackSettings(s.recitationTrackSettings);
+    const reviews=(s.reviews||[]).map((a,j)=>track(a,i,'review:'+a.planId,a.planName||(settings.review.label+' '+(j+1)),`r-${i}-${j}`)).join('');
+    const empty='<section class="sl-track is-empty"><div class="sl-track-head"><b>'+esc(settings.review.label)+'</b><span>لا توجد خطة لهذا الركن اليوم</span></div></section>';
+    return (kind==='test'||!settings.memorization.enabled?'':track(s.memorization,i,'memorization',settings.memorization.label,`m-${i}`))+
+     (settings.recentReview.enabled?track(s.recentReview,i,'recentReview',settings.recentReview.label,`s-${i}`):'')+
+     (settings.review.enabled?(reviews||empty):'');
   };
   // إجراءات حصيلة كل طالب: حفظ بارز وتوزيع ثابت للجوال والأجهزة اللوحية.
   const outcomeIconPaths={
@@ -2555,7 +2604,7 @@ async function outcomesPage(root){
     else if(s.outcomeSavedAt){status.textContent='حصيلة محفوظة ومؤكدة في قاعدة البيانات';status.dataset.saved='saved'}
   });
   const outcomeNote=(x)=>mushaf?.pack(x.note,['present','late'].includes(x.att)?x.mushafMarks:[],x.mushafManual)||x.note;
-  const rowData=(s,i)=>{const st=states[i],reviews=(s.reviews||[]).map(a=>({planId:a.planId,name:a.planName||'المراجعة الكبرى',assignment:assignmentText(a),grade:st.reviewPlans[a.planId]||''}));return{att:st.attendance,absenceReason:st.attendance==='absent'?st.absenceReason||'':null,note:val(form,'note'+i),ratings:{memorization:st.ratings.memorization||'',recentReview:st.ratings.recentReview||'',reviewPlans:{...st.reviewPlans}},lesson:assignmentText(s.memorization),recent:assignmentText(s.recentReview),reviews,metrics:metrics.get(s.studentId)||metricBlank(),mushafMarks:mushafNotes[i].marks,mushafManual:mushafNotes[i].manual||[]}};
+  const rowData=(s,i)=>{const st=states[i],reviews=(s.reviews||[]).map(a=>({planId:a.planId,name:a.planName||'المراجعة الكبرى',assignment:assignmentText(a),grade:st.reviewPlans[a.planId]||''}));return{att:st.attendance,absenceReason:st.attendance==='absent'?st.absenceReason||'':null,note:val(form,'note'+i),ratings:{memorization:s.memorization?st.ratings.memorization||'':'',recentReview:s.recentReview?st.ratings.recentReview||'':'',reviewPlans:Object.fromEntries(reviews.filter(r=>r.grade).map(r=>[r.planId,r.grade]))},lesson:assignmentText(s.memorization),recent:assignmentText(s.recentReview),reviews,metrics:recitationOutcomeMetrics(s,metrics.get(s.studentId))||metricBlank(),mushafMarks:mushafNotes[i].marks,mushafManual:mushafNotes[i].manual||[]}};
   let scheduleOutcomeAutoSave=()=>{};
   let updateOutcomeIssues=()=>{};
   const persistDraft=(i,{schedule=true}={})=>{const s=students[i],x=rowData(s,i);
@@ -2607,7 +2656,7 @@ async function outcomesPage(root){
       ?(loadedRows||[]).find(item=>item.studentId===s.studentId)
       :await rpc('get_student_daily_assignment_guarded',{p_student_id:s.studentId,p_date:date});
     if(!saved||saved.attendanceStatus!==x.att)throw Error('لم تتطابق حالة الحضور مع البيانات التي أعادها الخادم.');
-    if(['absent','excused'].includes(x.att))return saved;
+    if(['absent','excused'].includes(x.att)||(!s.memorization&&!s.recentReview&&!x.reviews.length))return saved;
     if(s.memorization&&(saved.memorizationRating||'')!==(x.ratings.memorization||''))throw Error('لم تتطابق درجة الحفظ المحفوظة.');
     if(s.recentReview&&(saved.recentReviewRating||'')!==(x.ratings.recentReview||''))throw Error('لم تتطابق درجة المراجعة الصغرى.');
     for(const review of x.reviews){
@@ -3155,7 +3204,7 @@ const complexPlanStageHint=value=>{
 };
 const complexPlanUnits=[
  {id:'lines',name:'أسطر'},{id:'pages',name:'صفحات'},{id:'ayahs',name:'آيات'},{id:'surahs',name:'سور'},
- {id:'juz',name:'أجزاء'},{id:'hizb',name:'أحزاب'},{id:'half_hizb',name:'أنصاف أحزاب'},{id:'quarter_hizb',name:'أرباع أحزاب'}
+ {id:'juz',name:'أجزاء'},{id:'hizb',name:'أحزاب'},{id:'half_hizb',name:'أنصاف أحزاب'},{id:'quarter_hizb',name:'أرباع أحزاب'},{id:'lessons',name:'دروس'}
 ];
 const complexPlanDirections=[{id:'toward_nas',name:'نحو الناس'},{id:'toward_fatiha',name:'نحو الفاتحة'}];
 const complexPlanNames={memorization:'الحفظ الجديد',recent:'المراجعة الصغرى',major:'المراجعة الكبرى'};
@@ -3176,7 +3225,7 @@ async function openComplexPlanEditor(root,complex){
      if(!review&&draft.boundaries)return '<fieldset class="sl-plan-builder"><legend>الحفظ الجديد</legend>'
        +select('اتجاه الحفظ',k+'Direction',complexPlanDirections,t.direction||'')
        +'<p class="sl-help">يُحدد المقدار من حدود المرحلة والتقدير أدناه.</p></fieldset>';
-     const units=complexPlanUnits.filter(u=>k==='major'?u.id!=='lines':k==='recent'?['pages','ayahs','surahs'].includes(u.id):['lines','pages','ayahs','surahs'].includes(u.id));
+     const units=complexPlanUnits.filter(u=>k==='major'?!['lines','lessons'].includes(u.id):k==='recent'?['pages','ayahs','surahs','lessons'].includes(u.id):['lines','pages','ayahs','surahs'].includes(u.id));
      return '<fieldset class="sl-plan-builder"><legend>'+esc(complexPlanNames[k])+'</legend>'
        +(review?'<label><input name="'+k+'Enabled" type="checkbox" '+(draft[k]?'checked ':'')+(required?'aria-describedby="complex-required-reviews"':'')+'> إدراج '+esc(complexPlanNames[k])+' في الخطة</label>':'')
        +'<div class="form-grid two">'+select('الوحدة',k+'Unit',units,t.unit||'')
@@ -3363,7 +3412,7 @@ async function plansPage(root){
  const week=[['0','الأحد'],['1','الاثنين'],['2','الثلاثاء'],['3','الأربعاء'],['4','الخميس'],['5','الجمعة'],['6','السبت']];
  const memUnits=[{id:'lines',name:'أسطر'},{id:'pages',name:'صفحات'},{id:'ayahs',name:'آيات'}];
  const customMemUnits=[...memUnits,{id:'surahs',name:'سور'}];
- const recentUnits=[{id:'pages',name:'صفحات'},{id:'ayahs',name:'آيات'},{id:'surahs',name:'سور'}];
+ const recentUnits=[{id:'pages',name:'صفحات'},{id:'ayahs',name:'آيات'},{id:'surahs',name:'سور'},{id:'lessons',name:'درس (آخر الدروس المكتملة)'}];
  const majorUnits=[{id:'quarter_hizb',name:'ربع حزب'},{id:'half_hizb',name:'نصف حزب'},{id:'hizb',name:'حزب'},{id:'juz',name:'جزء'},{id:'surahs',name:'سور'},{id:'pages',name:'صفحات'},{id:'ayahs',name:'آيات'}];
  const dirs=[{id:'toward_nas',name:'نحو الناس'},{id:'toward_fatiha',name:'نحو الفاتحة'}];
  const qpcUnits=new Set(['juz','hizb','half_hizb','quarter_hizb']);
@@ -3410,7 +3459,7 @@ async function plansPage(root){
  const targetMethodLabel=code=>code==='aqom'?'برنامج أقوم':'خطة حلقات بر الوالدين';
 
  root.innerHTML=`<div class="sl-toolbar sl-plan-circle-filter">${scopePicker(planCircles,selectedPlanCircle)}</div>${staleAssignments?'<p role="alert" class="sl-rule-note">تنبيه: '+staleAssignments+' طالبًا لهم إسنادات معلمين قديمة. سيستخدم إنشاء الخطة المعلم الرسمي للحلقة، ولن تُعدّل السجلات التاريخية تلقائيًا.</p>':''}<section class="sl-session-head"><div><span class="sl-kicker">الخطة التعليمية</span><h2>بناء خطة الطالب</h2><p>الحفظ الجديد يحدد موضع تقدم الطالب، والمراجعة الصغرى تظل لصيقة بآخر موضع في الدرس، أما المراجعة الكبرى فتقبل السور والصفحات والآيات والأجزاء والأحزاب وأنصاف الأحزاب وأرباع الأحزاب.</p></div></section>
- <div class="sl-rule-note"><b>المراجعة الصغرى:</b> لا تختار لها سورة بداية ولا اتجاهًا؛ تبدأ من موضع نهاية درس اليوم وتتجه دائمًا نحو الناس بالمقدار المحدد، وتتحرك مع الدرس يومًا بيوم.</div>
+ <div class="sl-rule-note"><b>المراجعة الصغرى:</b> لا تختار لها سورة بداية ولا اتجاهًا. إذا اخترت «درس» تُحسب من الدروس المكتملة السابقة ليوم التسميع. أما المقادير الأخرى فتتبع موقع الحفظ بالمقدار المحدد، وتتحرك مع الدرس يومًا بيوم.</div>
  <div class="sl-rule-note"><b>المراجعة الكبرى:</b> يمكن ضبطها بالجزء أو الحزب أو نصف الحزب أو ربع الحزب، كما يمكن ضبطها بالسور أو الصفحات أو الآيات. وإذا انتهت المراجعة الصغرى داخل حزب أو بين حدَّين تحزيبيين، يضيف النظام المقدار الواقع بينها وبين أقرب تقسيم تلقائيًا؛ فلا يبقى محفوظ بلا مراجعة ولا يتكرر المقرر.</div>
  <div class="sl-rule-note"><b>أنواع الخطط:</b> اختر «خطة حلقات بر الوالدين» أو «برنامج أقوم» ليبني النظام الخطة وفق المنهج المعتمد حتى الختم، أو «خطة خاصة» لبناء خطة فردية بحسب مستوى الطالب وقدراته، أو «خطة علاجية» كخطة مؤقتة تهيئ الطالب للانتقال إلى أحد البرنامجين المعتمدين.</div>
  <div class="sl-toolbar">${button('إعداد خطة الطالب','bundle')}${button('إضافة مسار منفرد','new')}${defaultButton}${actorRoles.has('admin')||actorRoles.has('manager')||actorRoles.has('supervisor')?button('أيام الإجازة والتقويم','calendar-days'):''}</div>${sanabilPlanCatalogHtml(methodologies)}<section class="sl-juz-exam-alerts" aria-live="polite"></section><div class="sl-data"></div><section class="sl-plan-archives"></section>`;
@@ -3734,7 +3783,7 @@ async function plansPage(root){
          });return;
        }
        if(p.type==='recent_review'){
-         b.innerHTML=`<form><p class="sl-help"><b>المراجعة الصغرى لا تملك بداية مستقلة.</b> عدّل مقدار النافذة فقط؛ ستظل نهايتها مساوية لنهاية درس الطالب في كل يوم.</p><div class="form-grid two">${select('الوحدة','unit',recentUnits,p.unit)}${field('المقدار','amount','number',p.daily_amount,'min="1" max="45" required')}${field('بداية الإعداد','start','date',p.start_date,'required')}${field('نهاية الإعداد','end','date',p.end_date,'required')}</div>${commonDays(excluded.map(String))}<button type="submit" class="button button-primary">حفظ المراجعة الصغرى</button></form>`;
+         b.innerHTML=`<form><p class="sl-help"><b>المراجعة الصغرى لا تملك بداية مستقلة.</b> اختر مقدار المراجعة. عند اختيار «درس» يُحسب العدد من آخر دروس الحفظ المكتملة قبل هذا اليوم، دون درس اليوم.</p><div class="form-grid two">${select('الوحدة','unit',recentUnits,p.unit)}${field('المقدار','amount','number',p.daily_amount,'min="1" max="45" required')}${field('بداية الإعداد','start','date',p.start_date,'required')}${field('نهاية الإعداد','end','date',p.end_date,'required')}</div>${commonDays(excluded.map(String))}<button type="submit" class="button button-primary">حفظ المراجعة الصغرى</button></form>`;
          const form=b.querySelector('form');submit(form,async()=>{if(val(form,'end')<val(form,'start'))throw Error('تحقق من تاريخ البداية والنهاية.');const ex=week.filter(([id])=>form.querySelector(`[name="wd${id}"]`).checked).map(([id])=>Number(id));await rpc('save_recent_review_plan',{p_plan_id:p.id,p_student_id:p.student_id,p_teacher_id:p.teacher_id,p_unit:val(form,'unit'),p_daily_amount:Number(val(form,'amount')),p_start_date:val(form,'start'),p_end_date:val(form,'end'),p_excluded_weekdays:ex,p_status:'active'});await rpc('sync_student_review_plans',{p_student_id:p.student_id});b.closest('dialog').close();await load();msg(root,'تم تحديث المراجعة الصغرى وربطها بنهاية درس الطالب يومًا بيوم.')});
          return;
        }
@@ -3871,7 +3920,7 @@ async function plansPage(root){
      const recentUnit=val(form,'recentUnit')||'pages',recentAmount=Number(val(form,'recentAmount'))||1;
      let preview={dailyAmount:1};
      try{
-       preview=await rpc('preview_auto_major_review',{
+       if(recentUnit!=='lessons')preview=await rpc('preview_auto_major_review',{
          p_lesson_surah:pos.surah,p_lesson_ayah:pos.ayah,
          p_recent_unit:recentUnit,p_recent_amount:recentAmount,p_cycle_days:cycleDays
        });
@@ -4001,8 +4050,8 @@ async function plansPage(root){
    form.elements.memAyah.addEventListener('change',()=>setTimeout(async()=>{await applyMethodology(false);scheduleBundleForecast()},0));
    form.querySelector('[name="usemem"]').addEventListener('change',refreshBundleForecast);
    form.querySelector('[name="memAmount"]').addEventListener('input',scheduleBundleForecast);
-   form.elements.recentUnit.addEventListener('change',async()=>{if(predefinedMethods.has(val(form,'methodology'))){await applyMethodology(false)}});
-   form.elements.recentAmount.addEventListener('input',()=>setTimeout(async()=>{if(predefinedMethods.has(val(form,'methodology'))){await applyMethodology(false)}},180));
+   form.elements.recentUnit.addEventListener('change',async()=>{if(val(form,'recentUnit')==='lessons')return;if(predefinedMethods.has(val(form,'methodology'))){await applyMethodology(false)}});
+   form.elements.recentAmount.addEventListener('input',()=>setTimeout(async()=>{if(val(form,'recentUnit')!=='lessons'&&predefinedMethods.has(val(form,'methodology'))){await applyMethodology(false)}},180));
    if(initial.studentId&&students.some(s=>s.id===initial.studentId))form.elements.student.value=initial.studentId;
    if(initial.methodology&&methodItems.some(x=>x.id===initial.methodology))form.elements.methodology.value=initial.methodology;
    if(initial.remedialTarget)form.elements.remedialTarget.value=initial.remedialTarget;
