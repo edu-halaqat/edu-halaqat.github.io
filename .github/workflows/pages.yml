@@ -202,6 +202,14 @@ jobs:
                   script=re.search(r'src="(/sanabil-live-v12.js[^"]*)"',html).group(1)
                   js=read(script).decode()
                   assert 'userWhatsAppDialog' in js and expected in js
+                  local_html=Path('index.html').read_text()
+                  teacher_pattern=r'src="(/sanabil-teacher-fast-path\.js\?v=[^"]+)"'
+                  local_teacher=re.search(teacher_pattern,local_html).group(1)
+                  assert local_teacher in html, 'Teacher home revision not yet live'
+                  assert script == re.search(r'src="(/sanabil-live-v12.js[^"]*)"',local_html).group(1), 'Updater entry revision not yet live'
+                  teacher_js=read(local_teacher).decode()
+                  assert 'فتح الحصيلة بالمسار العام' in teacher_js
+                  assert 'while(root.firstChild)general.append(root.firstChild)' not in teacher_js
                   assert 'loadCircleSessionData' in js
                   if expected == '20261223-complex-plan2':
                       assert 'mushaf.open' in js

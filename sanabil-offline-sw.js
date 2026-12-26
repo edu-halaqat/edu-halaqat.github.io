@@ -84,7 +84,9 @@ self.addEventListener('fetch',event=>{
   if(url.pathname!=='/'&&url.pathname!=='/index.html')return;
   event.respondWith((async()=>{
    const cache=await caches.open(SHELL);
-   try{const res=await fetch(req);if(res.ok)await cache.put('/index.html',res.clone());return res}
+   // Revalidate the HTML on PWA navigation so the app sees new script revisions.
+   // An offline launch still uses the intact, previously cached shell.
+   try{const res=await fetch(req,{cache:'no-cache'});if(res.ok)await cache.put('/index.html',res.clone());return res}
    catch{const hit=await cache.match('/index.html');return hit||new Response('المنصة لم تُجهّز بعد للعمل دون اتصال. افتحها مرة واحدة مع الإنترنت.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})}
   })());return;
  }
