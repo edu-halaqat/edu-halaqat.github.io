@@ -1998,7 +1998,7 @@ async function openRecitationTrackEditor(root,circle,date){
  const sync=()=>{
   form.querySelector('[data-track-targets]').hidden=scope.value!=='selected';
   form.querySelector('[data-track-mode]').hidden=scope.value==='single';
-  form.querySelectorAll('[data-track-activation]').forEach(x=>{x.hidden=scope.value!=='single'&&mode.value!=='full';});
+  form.querySelectorAll('[data-track-activation]').forEach(x=>{x.hidden=scope.value!=='single'&&mode.value!=='full';x.style.display=x.hidden?'none':'';});
  };
  scope.onchange=sync;mode.onchange=sync;sync();
  submit(form,async()=>{
@@ -2008,7 +2008,7 @@ async function openRecitationTrackEditor(root,circle,date){
   else{
    const ids=Array.from(form.querySelectorAll('[name="targetCircle"]:checked'),x=>x.value);
    if(scope.value==='selected'&&!ids.length)throw Error('اختر حلقة واحدة على الأقل.');
-   const saved=await rpcDirect('set_circle_recitation_tracks_bulk_guarded',{...args,p_tracks,p_scope:scope.value,p_circle_ids:scope.value==='selected'?ids:[],p_names_only:mode.value==='names'});
+   const saved=await rpcDirect('set_circle_recitation_tracks_bulk_guarded',{...args,p_tracks,p_scope:scope.value,p_circle_ids:scope.value==='selected'?ids:[],p_names_only:mode.value!=='full'});
    count=saved.appliedCount;
   }
   await rpc('get_day_types_guarded',args).catch(()=>{});
