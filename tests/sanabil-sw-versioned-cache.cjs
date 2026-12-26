@@ -3,7 +3,7 @@
    network-first behaviour, explicit network benchmarking, and Supabase exclusion. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const handlers={},stored=new Map();
-let networkCalls=0;
+let networkCalls=0,lastRequestOptions=null,networkUp=true;
 const urlOf=k=>typeof k==='string'?k:k.url;
 const cache={
  async match(k){return stored.get(urlOf(k))||null},
@@ -13,7 +13,7 @@ const response=tag=>({tag,ok:true,type:'basic',clone(){return this}});
 const mock={
  self:{location:{origin:'https://snabilalwahy.com'},addEventListener(name,fn){handlers[name]=fn}},
  caches:{open:async()=>cache},
- fetch:async req=>{networkCalls++;return response('network:'+urlOf(req))},
+ fetch:async (req,options)=>{networkCalls++;lastRequestOptions=options;if(!networkUp)throw Error('offline');return response('network:'+urlOf(req))},
  URL,Promise,Response:{error:()=>response('failed')},
  console, indexedDB:{open(){throw Error('unexpected indexedDB access')}}
 };
@@ -47,5 +47,11 @@ async function run(request){
  assert.equal(await run(remote),null,'cross-origin Supabase never intercepted');
  const write=req('/rest/v1/rpc/save_daily_outcomes_guarded',{method:'POST'});
  assert.equal(await run(write),null,'writes never intercepted by worker');
+ const nav=req('/',{mode:'navigate'});
+ stored.set('/index.html',response('saved-shell'));
+ assert.equal((await run(nav)).tag,'network:'+nav.url,'installed PWA opens the new page online');
+ assert.equal(lastRequestOptions?.cache,'no-cache','online HTML revalidation bypasses stale browser cache');
+ networkUp=false;
+ assert.equal((await run(nav)).tag,'network:'+nav.url,'last good shell remains available offline');
  console.log('PASS: versioned JS cache-first, new revision busting, unversioned network-first, benchmark bypass, Supabase bypass, POST safety');
 })().catch(e=>{console.error(e);process.exitCode=1});
