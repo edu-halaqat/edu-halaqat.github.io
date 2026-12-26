@@ -57,7 +57,8 @@ body.embed>header{display:none}body.embed main{max-width:none;padding:4px}body.e
   {from:19,to:20,title:'الضم في كلمة واحدة'},
   {from:21,to:22,title:'الضم في كلمتين'},
   {from:23,to:24,title:'الضم في ثلاث كلمات'},
-  {from:25,to:28,title:'مد الألف'},
+  {from:25,to:27,title:'مد الألف'},
+  {from:28,to:28,title:'مد الألف الصغيرة'},
   {from:29,to:31,title:'مد الياء'},
   {from:32,to:32,title:'مد الياء الصغيرة'},
   {from:33,to:35,title:'مد الواو'},
@@ -66,10 +67,10 @@ body.embed>header{display:none}body.embed main{max-width:none;padding:4px}body.e
   {from:51,to:53,title:'تنوين الفتح'},
   {from:54,to:56,title:'تنوين الكسر'},
   {from:57,to:62,title:'تنوين الضم'},
-  {from:63,to:66,title:'الشدة'},
-  {from:67,to:70,title:'الشدة مع تنوين الفتح'},
-  {from:71,to:74,title:'الشدة مع تنوين الكسر'},
-  {from:75,to:77,title:'الشدة مع تنوين الضم'}
+  {from:63,to:66,title:'الشدة مع الفتحة'},
+  {from:67,to:70,title:'الشدة مع الكسرة'},
+  {from:71,to:75,title:'الشدة مع الضمة'},
+  {from:76,to:77,title:'الشدة مع التنوين'}
  ];
  const lessonForPage=n=>LESSON_RANGES.find(x=>n>=x.from&&n<=x.to)||null;
 
@@ -118,7 +119,7 @@ body.embed>header{display:none}body.embed main{max-width:none;padding:4px}body.e
    lt.textContent=currentTitle;
    document.title=currentTitle+' | نور البيان | سنابل الوحي';
    try{if(window.parent!==window)window.parent.postMessage({type:'sanabil-noor-page',title:currentTitle,page,from:currentLesson?.from||page,to:currentLesson?.to||page},location.origin)}catch{}
-   history.replaceState(null,'','?v=20261002-v13.0.14&page='+page+(currentLesson&&currentLesson.to!==page?'&to='+currentLesson.to:'')+'&title='+encodeURIComponent(currentTitle));
+   history.replaceState(null,'','?v=20261226-noor1&page='+page+(currentLesson&&currentLesson.to!==page?'&to='+currentLesson.to:'')+'&title='+encodeURIComponent(currentTitle));
    loading.classList.remove('hidden');err.hidden=true;canvas.hidden=false;
    try{
      const pdf=await loadPdf(force),pageno=Math.min(pdf.numPages,page),pg=await pdf.getPage(pageno);

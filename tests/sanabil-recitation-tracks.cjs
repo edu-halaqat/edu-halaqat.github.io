@@ -23,7 +23,7 @@ assert(live.includes("role=>['admin','manager','supervisor'].includes(role)"));
 assert(live.includes("rpcDirect('set_circle_recitation_tracks_guarded'"));
 assert(live.includes("activeKind(s.studentId)==='study'?applyRecitationTracks"));
 assert(live.includes("{id:'lessons',name:'درس (آخر الدروس المكتملة)'}"));
-assert(index.includes('20261223-complex-plan2-arkan2'),'installed apps receive the revision');
+assert(index.includes('20261226-noor1'),'installed apps receive the revision');
 const files=fs.readdirSync('supabase/migrations').filter(f=>f.endsWith('daily_recitation_tracks_and_prior_lessons.sql'));
 assert.equal(files.length,1);const sql=fs.readFileSync('supabase/migrations/'+files[0],'utf8');
 assert(sql.includes("and d.date_key<p_date and d.status='completed'"));
