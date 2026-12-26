@@ -97,11 +97,11 @@ async function fingerprint({user,circle,date,server,force=false}){
  })().finally(()=>pending.delete(key));
  pending.set(key,task);return task;
 }
-async function mountDashboard({root,access,user,loadCircles,navigate,server,loadModes,renderGeneral}){
+async function mountDashboard({root,access,user,loadCircles,navigate,server,loadModes}){
  if(!root||!user||!access?.roles?.includes('teacher')||access.roles.some(r=>['admin','manager','supervisor'].includes(r))||root._sanabilFastDashboard)return;
  root._sanabilFastDashboard=true;
  const general=node('div','sl-fast-general'),quick=node('section','sl-fast-entry');
- while(root.firstChild)general.append(root.firstChild);
+ // Keep the teacher’s home and its existing shortcuts visible in either mode.
  const heading=node('h2','','المسار السريع للمعلم');
  const desc=node('p','sl-fast-help','بدء حلقة اليوم والتسميع والتحضير والترشيحات دون شاشات إدارية.');
  const top=node('div','sl-fast-start-actions');
@@ -125,8 +125,11 @@ async function mountDashboard({root,access,user,loadCircles,navigate,server,load
  start.disabled=true;
  top.append(label,start,status);
  quick.append(heading,desc,top);
- root.append(modeBar,quick,general);
- let circles=[],modes=[];let generalLoaded=false,generalLoading=false;
+ general.append(button('فتح الحصيلة بالمسار العام',()=>navigate('outcomes'),'button-soft'));
+ const welcome=root.querySelector('.sl-dashboard-welcome');
+ if(welcome)welcome.after(modeBar,quick,general);
+ else root.append(modeBar,quick,general);
+ let circles=[],modes=[];
  const policy=()=>modes.find(x=>x.complex_id===circles.find(c=>c.id===select.value)?.complex_id)?.mode||'both';
  const renderCircleOptions=()=>{
   const defaultId=favorite(user,circles),selectedId=select.value;
@@ -161,10 +164,6 @@ async function mountDashboard({root,access,user,loadCircles,navigate,server,load
  const setMode=mode=>{
   const forced=policy();if(forced!=='both')mode=forced;
   fastBtn.hidden=forced==='general';generalBtn.hidden=forced==='fast';
-  if(mode==='general'&&renderGeneral&&!generalLoaded&&!generalLoading){
-   generalLoading=true;general.replaceChildren(node('p','','جارٍ تحميل مساحة المعلم…'));
-   renderGeneral(general).then(()=>{generalLoaded=true}).catch(e=>{general.textContent=e.message}).finally(()=>{generalLoading=false});
-  }
   choose(user,mode);quick.hidden=mode!=='fast';general.hidden=mode!=='general';
   fastBtn.setAttribute('aria-pressed',String(mode==='fast'));
   generalBtn.setAttribute('aria-pressed',String(mode==='general'));
