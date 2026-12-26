@@ -7,7 +7,7 @@ const migration=fs.readFileSync('supabase/migrations/20261025012200_complex_cale
 new vm.Script(ui);
 assert(index.includes('20261223-complex-plan2'),'release is updated');
 assert(index.includes('/sanabil-plan-calendar.js?v=20261025-bulk-default1'),'cache-busted calendar');
-assert(index.includes('/sanabil-live-v12.js?v=20261223-complex-plan2'),'cache-busted host app');
+assert(index.includes('/sanabil-live-v12.js?v=20261226-noor1'),'cache-busted host app');
 assert(live.includes('SanabilPlanCalendar.open({selectedCircle:selectedPlanCircle})'),'calendar loads server-managed scope');
 assert(ui.includes("client.rpc('get_calendar_management_scope_guarded')"),'manager scope comes from checked database');
 assert(ui.includes('authorized.flatMap(g=>g.circles'),'authorized groups are flattened exclusively');
