@@ -1978,20 +1978,42 @@ function applyRecitationTracks(student,settings){
 async function openRecitationTrackEditor(root,circle,date){
  if(!circle||!date)throw Error('اختر الحلقة والتاريخ أولًا.');
  if(!navigator.onLine)throw Error('يتطلب تعديل الأركان اتصالًا بالإنترنت.');
- const args={p_circle_id:circle,p_date:date},day=await rpcDirect('get_day_types_guarded',args);
+ const args={p_circle_id:circle,p_date:date};
+ const [day,targets]=await Promise.all([
+  rpcDirect('get_day_types_guarded',args),
+  rpcDirect('get_recitation_track_targets_guarded',{p_circle_id:circle})
+ ]);
  const oldSettings=recitationTrackSettings(day?.recitationTracks);
+ const circles=Array.isArray(targets?.circles)?targets.circles:[];
  const d=modal('أركان التسميع اليومي');
- d.innerHTML='<form><p>الإعداد لهذه الحلقة بتاريخ '+esc(date)+' فقط. تحدد الأركان التي يراها المعلم في الحصيلة اليومية. إعدادات الاختبارات لا تتغير.</p>'+
-  Object.entries(recitationTrackDefaults).map(([k,def])=>'<fieldset><legend>'+esc(def.label)+'</legend><label><input type="checkbox" name="'+k+'On" '+
+ d.innerHTML='<form><p>إعداد أركان التسميع بتاريخ '+esc(date)+'. إعدادات الاختبارات لا تتغير.</p>'+
+  select('نطاق التطبيق','scope',[{id:'single',name:'الحلقة الحالية'},{id:'selected',name:'حلقات محددة'},...(targets?.allAllowed?[{id:'all',name:'كل حلقات المجمع ('+circles.length+')'}]:[])],'single')+
+  '<fieldset data-track-targets hidden><legend>حدد الحلقات</legend>'+
+  circles.map(x=>'<label><input type="checkbox" name="targetCircle" value="'+esc(x.id)+'" '+(x.id===circle?'checked':'')+'> '+esc(x.name||x.id)+'</label>').join('')+
+  '</fieldset><div data-track-mode hidden>'+select('ما الذي تريد تعميمه؟','bulkMode',[{id:'names',name:'المسميات فقط (دون تغيير التفعيل)'},{id:'full',name:'المسميات والتفعيل'}],'names')+'</div>'+
+  Object.entries(recitationTrackDefaults).map(([k,def])=>'<fieldset><legend>'+esc(def.label)+'</legend><label data-track-activation><input type="checkbox" name="'+k+'On" '+
    (oldSettings[k].enabled?'checked':'')+'> تفعيل الركن</label>'+field('اسم الركن عند المعلم',k+'Label','text',oldSettings[k].label,'required maxlength="48"')+'</fieldset>').join('')+
-  '<p class="sl-help">يمكن تعديل التفعيل قبل بدء رصد الحصيلة. وتظل الأسماء قابلة للتعديل.</p><button type="submit" class="button button-primary">حفظ الأركان</button></form>';
- const form=d.querySelector('form');
+  '<p class="sl-help">الأسماء قابلة للتعديل بعد بدء الرصد. لا يتغير التفعيل في حلقة رُصدت حصيلتها؛ إذا تعارض التفعيل فلا يُحفظ التعميم في أي حلقة.</p><button type="submit" class="button button-primary">حفظ الأركان</button></form>';
+ const form=d.querySelector('form'),scope=form.elements.scope,mode=form.elements.bulkMode;
+ const sync=()=>{
+  form.querySelector('[data-track-targets]').hidden=scope.value!=='selected';
+  form.querySelector('[data-track-mode]').hidden=scope.value==='single';
+  form.querySelectorAll('[data-track-activation]').forEach(x=>{x.hidden=scope.value!=='single'&&mode.value!=='full';x.style.display=x.hidden?'none':'';});
+ };
+ scope.onchange=sync;mode.onchange=sync;sync();
  submit(form,async()=>{
   const p_tracks=Object.fromEntries(Object.keys(oldSettings).map(k=>[k,{label:val(form,k+'Label').trim(),enabled:form.elements[k+'On'].checked}]));
-  await rpcDirect('set_circle_recitation_tracks_guarded',{...args,p_tracks});
-  await rpc('get_day_types_guarded',args);
+  let count=1;
+  if(scope.value==='single') await rpcDirect('set_circle_recitation_tracks_guarded',{...args,p_tracks});
+  else{
+   const ids=Array.from(form.querySelectorAll('[name="targetCircle"]:checked'),x=>x.value);
+   if(scope.value==='selected'&&!ids.length)throw Error('اختر حلقة واحدة على الأقل.');
+   const saved=await rpcDirect('set_circle_recitation_tracks_bulk_guarded',{...args,p_tracks,p_scope:scope.value,p_circle_ids:scope.value==='selected'?ids:[],p_names_only:mode.value!=='full'});
+   count=saved.appliedCount;
+  }
+  await rpc('get_day_types_guarded',args).catch(()=>{});
   d.closest('dialog')?.close();
-  msg(root,'حُفظت أركان التسميع للحلقة والتاريخ المحددين. أعد فتح الجلسة لرؤية الإعداد.');
+  msg(root,'حُفظت أركان التسميع في '+count+' من الحلقات للتاريخ المحدد. أعد فتح الجلسة لرؤية الإعداد.');
  });
 }
 async function outcomesPage(root){
