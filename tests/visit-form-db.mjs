@@ -1,0 +1,46 @@
+const { PGlite } = await import(process.env.PGLITE_PACKAGE || '@electric-sql/pglite');
+import fs from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const db = new PGlite();
+const ids=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004'];
+await db.exec(`
+ create role anon; create role authenticated; create schema private; create schema auth;
+ create function auth.uid() returns uuid language sql as $$select nullif(current_setting('fixture.uid',true),'')::uuid$$;
+ create function private.active_user() returns boolean language sql as $$select auth.uid() is not null$$;
+ create table complexes(id text primary key,org_id text,active bool);
+ create type public.app_role as enum ('admin','manager','teacher','supervisor');
+ create table public.supervision_visits(id uuid primary key, org_id text, complex_id text, circle_id text);
+ insert into public.supervision_visits values ('00000000-0000-4000-8000-000000000011','a','c1','r1'),('00000000-0000-4000-8000-000000000012','b','c2','r2');
+ create table memberships(user_id uuid,active bool,role text,org_id text,complex_id text,circle_id text);
+ create function private.can_access(o text,c text,r text,roles public.app_role[]) returns bool language sql as $$
+ select exists(select 1 from public.memberships m where m.user_id=auth.uid() and m.active and m.org_id=o
+ and (m.complex_id is null or m.complex_id=c) and (m.circle_id is null or m.circle_id=r) and m.role::public.app_role=any(roles));
+ $$;
+ insert into complexes values ('c1','a',true),('c2','b',true);
+ insert into memberships values ('${ids[0]}',true,'manager','a',null,null),('${ids[1]}',true,'teacher','a','c1','r1'),('${ids[2]}',true,'supervisor','a','c1','r1'),('${ids[3]}',false,'manager','a',null,null);
+`);
+const base=await fs.readFile(new URL('../supabase/migrations/20261223153000_complex_plan_defaults.sql',import.meta.url),'utf8');
+await db.exec(base.match(/CREATE OR REPLACE FUNCTION private\.can_manage_complex_plan_default[\s\S]*?\$\$;/)[0]);
+await db.exec(await fs.readFile(new URL('../supabase/migrations/20261227170000_complex_supervision_form.sql',import.meta.url),'utf8'));
+const rubric=Array.from({length:18},(_,i)=>({id:'t'+String(i+1).padStart(2,'0'),section:'مجال',skill:'مهارة',indicator:'مؤشر'}));
+const q=(fn,p)=>db.query('select public.'+fn+'('+p.map((_,i)=>'$'+(i+1)).join(',')+') as result',p).then(x=>x.rows[0].result);
+const user=async id=>{await db.exec("reset role; set fixture.uid='"+id+"'; set role authenticated;")};
+const save=(c,r,ver)=>q('save_complex_supervision_form',[c,JSON.stringify(r),ver]);
+const get=c=>q('get_complex_supervision_form',[c]);
+const read=c=>q('read_visit_rubric',[c==='c1'?'00000000-0000-4000-8000-000000000011':'00000000-0000-4000-8000-000000000012']);
+await user(ids[0]);assert.equal((await get('c1')).revision,0);
+await assert.rejects(get('c2'), {code:'42501'});await assert.rejects(save('c2',rubric,0),{code:'42501'});
+await assert.rejects(save('c1',rubric.slice(1),0),{code:'22023'});
+assert.equal(String(await save('c1',rubric,0)),'1');
+assert.deepEqual(await read('c1'),rubric);
+const edit=structuredClone(rubric);edit[0].skill='معدّلة';
+assert.equal(String(await save('c1',edit,1)),'2');
+await assert.rejects(save('c1',rubric,1),{code:'40001'});
+assert.deepEqual((await get('c1')).rubric,edit);
+await assert.rejects(db.query('select * from complex_supervision_forms'),{code:'42501'});
+await user(ids[1]);await assert.rejects(read('c1'),{code:'42501'});await assert.rejects(save('c1',rubric,2),{code:'42501'});
+await user(ids[2]);assert.deepEqual(await read('c1'),edit);await assert.rejects(get('c1'),{code:'42501'});await assert.rejects(save('c1',rubric,2),{code:'42501'});await assert.rejects(read('c2'),{code:'42501'});
+await user(ids[3]);await assert.rejects(get('c1'),{code:'42501'});
+await db.exec('reset role; set role anon');
+await assert.rejects(read('c1'),{code:'42501'});await assert.rejects(save('c1',rubric,2),{code:'42501'});
+await db.close();console.log('PASS SQL migration, create/edit, stale revision, server role/scope isolation, no direct table access');

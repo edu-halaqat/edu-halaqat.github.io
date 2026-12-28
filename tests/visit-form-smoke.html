@@ -1,0 +1,53 @@
+<!doctype html><html lang="ar"><meta charset="UTF-8"><main id="root"></main><pre id="result">pending</pre>
+<script src="../sanabil-supervision-v1.js"></script>
+<script>
+(async()=>{
+ let actor='manager',store=null,rev=0;
+ const fail=message=>({data:null,error:{message}});
+ window.supabaseClient={
+  from(table){const query={select(){return this},eq(){return this},order(){return this},limit(){return this},then(ok){return Promise.resolve({data:table==='complexes'?[{id:'c1',name:'جهة أولى',org_id:'org-a'},{id:'c2',name:'جهة ثانية',org_id:'org-b'}]:table==='circles'?[{id:'r1',complex_id:'c1',name:'حلقة'}]:table==='teachers'?[{id:'t1',full_name:'معلم'}]:table==='supervision_visits'?[{id:'old',circle_id:'r1',teacher_id:'t1',status:'draft',scores:[{id:'t01',section:'قديم',skill:'معيار سابق',indicator:'شاهد سابق',score:4}]},{id:'new',circle_id:'r1',teacher_id:'t1',status:'draft',scores:[]}]:[]}).then(ok)}};return query},
+  async rpc(name,p){
+   if(name==='my_access')return {data:{roles:[actor],org_id:'org-a',complexIds:['c1']}};
+   if(name==='read_visit_rubric')return actor==='manager'&&p.p_visit_id==='new'?{data:store}:fail('لا تملك صلاحية');
+   if(actor!=='manager'||p.p_complex_id!=='c1')return fail('لا تملك صلاحية');
+   if(name==='get_complex_supervision_form')return {data:{rubric:store,revision:rev}};
+   if(name==='save_complex_supervision_form'){
+    if(p.p_revision!==rev)return fail('حُدّثت الاستمارة في جلسة أخرى.');
+    store=structuredClone(p.p_rubric);return {data:++rev};
+   }
+  }
+ };
+ const root=document.querySelector('#root'), result=document.querySelector('#result');
+ const test=(condition,label)=>{if(!condition)throw Error(label)};
+ const tick=()=>new Promise(r=>setTimeout(r,15));
+ try{
+  await SanabilSupervision.page(root);
+  const open=()=>root.querySelector('[data-sv-action=own-visit-form]').click();
+  open(); await tick();
+  let dialog=document.querySelector('dialog'), form=dialog.querySelector('form');
+  test(dialog.querySelectorAll('select option').length===2,'no cross-tenant selector');
+  test(form.querySelectorAll('textarea').length===54,'18 rubric rows');
+  form.elements.skill_0.value='معيار مخصص'; form.requestSubmit(); await tick();
+  test(store[0].skill==='معيار مخصص'&&rev===1,'initial save');
+  dialog.close(); await tick(); open(); await tick();
+  dialog=document.querySelector('dialog');form=dialog.querySelector('form');
+  test(form.elements.skill_0.value==='معيار مخصص','persist after reopening');
+  form.elements.skill_0.value='معيار معدل';form.requestSubmit();await tick();
+  test(store[0].skill==='معيار معدل'&&rev===2,'edit existing');
+  rev++;form.elements.skill_0.value='نسخة قديمة';form.requestSubmit();await tick();
+  test(store[0].skill==='معيار معدل'&&form.querySelector('[role=status]').textContent.includes('جلسة أخرى'),'stale save rejected');
+  dialog.close(); await tick();
+  const visits=[...root.querySelectorAll('[data-sv-action^="open-"]')];
+  const texts=[];
+  for(const v of visits){
+   v.click(); await tick(); const opened=document.querySelector('dialog[open]');
+   texts.push(opened.querySelector('.sv-eval-table tbody tr').textContent);
+   opened.close(); await tick();
+  }
+  test(texts.some(x=>x.includes('معيار سابق'))&&texts.some(x=>x.includes('معيار معدل')),'history and current rubric are independent');
+  actor='teacher'; await SanabilSupervision.page(root);
+  test(!root.querySelector('[data-sv-action=own-visit-form]'),'teacher denied from UI');
+  result.textContent='PASS';
+ }catch(e){result.textContent='FAIL '+e.message}
+})();
+</script>

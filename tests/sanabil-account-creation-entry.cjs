@@ -1,0 +1,31 @@
+const {JSDOM}=require('jsdom'),fs=require('node:fs'),a=require('node:assert/strict');
+(async()=>{
+const dom=new JSDOM('<div class="sl-dashboard-actions"></div>',{runScripts:'outside-only',url:'https://snabil.test'});
+const w=dom.window;
+w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
+const calls=[];
+w.supabaseClient={functions:{invoke:async(n,{body})=>{
+calls.push(body);
+if(body.action==='users_scopes')return {data:{is_admin:false,complexes:[{id:'a',name:'المجمع',roles:{teacher:true}}],circles:[{id:'a1',name:'حلقة',complex_id:'a'},{id:'b1',name:'خارج المجمع',complex_id:'b'}]}};
+if(body.action==='users_list')return {data:{users:[]}};
+if(body.action==='users_create')return {data:{password:'Fake-Test-Password'}};
+throw Error(body.action);
+}}};
+w.eval(fs.readFileSync('sanabil-complex-staff.js','utf8'));
+const toolbar=w.document.querySelector('.sl-dashboard-actions');
+await w.SanabilComplexStaff.decorateDashboard(w.document.body,{active:true,roles:['teacher']});
+a.equal(toolbar.children.length,0);
+await w.SanabilComplexStaff.decorateDashboard(w.document.body,{active:true,roles:['supervisor']});
+toolbar.firstElementChild.click();
+await new Promise(r=>setTimeout(r,20));
+const f=w.document.querySelector('[data-new-user]');
+a.ok(f);
+a.equal(f.elements.role.value,'teacher');
+a.deepEqual(Array.from(f.elements.circle_id.options,o=>o.value),['','a1']);
+f.elements.display_name.value='اختبار';f.elements.email.value='test@example.net';
+await f.onsubmit({preventDefault(){}});
+const req=calls.find(x=>x.action==='users_create');
+a.equal(req.complex_id,'a');a.equal(req.circle_id,'a1');a.equal(req.role,'teacher');
+a.equal(calls.some(x=>x.action==='invite'),false);
+dom.window.close();console.log('PASS: supervisor dashboard → scoped real account form → synthetic create; no teacher control or out-of-scope circle');
+})().catch(e=>{console.error(e);process.exitCode=1});
