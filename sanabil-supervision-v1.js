@@ -118,7 +118,7 @@ const ANALYSIS_FOCUS={
  t17:'تحمل المسؤولية والقيام بالواجبات المهنية',
  t18:'رعاية الموهوبين وترشيح المتميزين للمسابقات'
 };
-const analysisFocus=x=>ANALYSIS_FOCUS[x.id]||x.skill||x.indicator||'هذا الجانب';
+const analysisFocus=x=>ITEMS.find(i=>i.id===x.id&&i.skill===x.skill&&i.indicator===x.indicator)&&ANALYSIS_FOCUS[x.id]||x.skill||x.indicator||'هذا الجانب';
 const analysisLevel=s=>Number(s)===5?'مستوى متميز':Number(s)===4?'مستوى متحقق':Number(s)===3?'مستوى مقبول':Number(s)===2?'تحقق جزئي':Number(s)===1?'مستوى يحتاج إلى تحسين واضح':'لم يظهر تطبيق كافٍ';
 const strengthSentence=x=>{
  const f=analysisFocus(x);
@@ -298,19 +298,61 @@ async function autoSchedule(root,id){
  alert('تمت الجدولة بنجاح: '+r.scheduled+' زيارة موزعة على '+r.availableDays+' يوم زيارة. السعة المتاحة: '+r.capacity+'.');await page(root)
 }
 
+async function ownVisitForm(sc,a){
+ const b=modal('استمارة الزيارة الخاصة بالجهة');
+ const allowed=sc.complexes.filter(c=>a.roles.includes('admin')||(c.org_id===a.org_id&&(!a.complexIds?.length||a.complexIds.includes(c.id))));
+ b.innerHTML='<p class="sl-help">خصّص مجالات التقويم ومهاراته ومؤشراته للزيارات الجديدة. يبقى سلم الدرجات ونموذجا قياس الطلاب كما هما.</p><label>الجهة'+selectHtml('complex',allowed)+'</label><div data-form-editor></div>';
+ const target=b.querySelector('[data-form-editor]'), select=b.querySelector('select');
+ let generation=0;
+ select.onchange=async()=>{
+   const id=select.value,ticket=++generation;
+   target.textContent=id?'جارٍ تحميل الاستمارة…':'';
+   if(!id)return;
+   try{
+    const current=await rpc('get_complex_supervision_form',{p_complex_id:id});
+    if(ticket!==generation)return;
+    const rubric=current.rubric||ITEMS.slice(0,18);
+    target.innerHTML='<form><div class="table-wrap"><table><thead><tr><th>#</th><th>المجال</th><th>المهارة</th><th>المؤشر</th></tr></thead><tbody>'+rubric.map((x,i)=>'<tr><td>'+esc(i+1)+'</td>'+['section','skill','indicator'].map(k=>'<td><textarea rows="2" required maxlength="400" aria-label="'+esc(({section:'المجال',skill:'المهارة',indicator:'المؤشر'})[k]+' '+(i+1))+'" name="'+k+'_'+i+'">'+esc(x[k])+'</textarea></td>').join('')+'</tr>').join('')+'</tbody></table></div><button class="button button-primary" type="submit">حفظ استمارة الجهة</button><p role="status"></p></form>';
+    const form=target.querySelector('form'),button=form.querySelector('button'),status=form.querySelector('[role="status"]');
+    let revision=current.revision;
+    form.onsubmit=async e=>{
+     e.preventDefault();button.disabled=true;select.disabled=true;status.textContent='';
+     try{
+      const edited=rubric.map((x,i)=>({id:x.id,...Object.fromEntries(['section','skill','indicator'].map(k=>[k,form.elements[k+'_'+i].value.trim()]))}));
+      revision=await rpc('save_complex_supervision_form',{p_complex_id:id,p_rubric:edited,p_revision:revision});
+      status.textContent='حُفظت استمارة الجهة.';
+     }catch(e){status.textContent=e.message}finally{button.disabled=false;select.disabled=false}
+    };
+   }catch(e){if(ticket===generation)target.textContent=e.message}
+ };
+ if(allowed.length===1){select.value=allowed[0].id;await select.onchange()}
+}
 async function openVisit(root,visit,sc){
  const teacher=sc.teachers.find(x=>x.id===visit.teacher_id)||await res(sb().from('teachers').select('*').eq('id',visit.teacher_id).single());
  const circle=sc.circles.find(x=>x.id===visit.circle_id)||null;
  if(!circle)throw Error('لم تعد الحلقة المسندة للمعلم موجودة.');
  const analytics=await circleAnalytics(circle.id);
  const latest=analytics.stats||{};
- if(visit.status==='scheduled')await res(sb().from('supervision_visits').update({status:'draft',actual_started_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',visit.id).select('id'));
- const b=modal('استمارة قياس أداء معلم القرآن');
  const previousScores=Object.fromEntries((visit.scores||[]).map(x=>[x.id,String(x.observedScore??x.score??'')]));
  const previousReasons=Object.fromEntries((visit.scores||[]).map(x=>[x.id,String(x.nonExecutionReason||'')]));
  const previousStudents=visit.student_checks||[];
  const studentOpts=analytics.students.map(s=>({id:s.id,name:s.full_name}));
- const first18=ITEMS.slice(0,18);
+ let custom=null;
+ const historical=Array.isArray(visit.scores)&&visit.scores.length>0;
+ if(historical){
+  const saved=new Map(visit.scores.map(x=>[x.id,x]));
+  custom=ITEMS.slice(0,18).map(x=>{
+   const previous=saved.get(x.id);
+   return previous&&previous.section&&previous.skill&&previous.indicator
+    ?{id:x.id,section:previous.section,skill:previous.skill,indicator:previous.indicator}:x;
+  });
+ }else{
+  custom=await rpc('read_visit_rubric',{p_visit_id:visit.id});
+ }
+ if(visit.status==='scheduled')await res(sb().from('supervision_visits').update({status:'draft',actual_started_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',visit.id).select('id'));
+ const b=modal('استمارة قياس أداء معلم القرآن');
+ const first18=custom||ITEMS.slice(0,18);
+ const visitItems=[...first18,...ITEMS.slice(18)];
  b.innerHTML='<form class="sv-visit-form">'+
  '<section class="sv-form-hero"><div><span>الزيارة الإشرافية رقم '+esc(visit.visit_number)+'</span><h2>'+esc(teacher.full_name)+'</h2><p>'+esc(circle.name)+' · '+esc(dayDate(visit.scheduled_at))+'</p></div><div class="sv-live-score"><span>الدرجة</span><b data-live-score>0 / 100</b><small data-live-rating>—</small></div></section>'+
  '<h3>البيانات الأساسية للمعلم</h3><div class="form-grid"><label>الاسم<input value="'+esc(teacher.full_name)+'" disabled></label><label>الجوال<input name="phone" value="'+esc(teacher.phone||'')+'"></label><label>الجنسية<input name="nationality" value="'+esc(teacher.nationality||'')+'"></label><label>المؤهل<input name="qualification" value="'+esc(teacher.qualification||'')+'"></label><label>المسمى الوظيفي<input name="job_title" value="'+esc(teacher.job_title||'')+'"></label><label>رقم الرخصة<input name="license_number" value="'+esc(teacher.license_number||'')+'"></label><label>نوع الزيارة<select name="visit_type"><option '+(visit.visit_type==='استطلاعية'?'selected':'')+'>استطلاعية</option><option '+(visit.visit_type==='توجيهية'?'selected':'')+'>توجيهية</option><option '+(visit.visit_type==='تقويمية'?'selected':'')+'>تقويمية</option></select></label><label>نشاط المعلم<input name="activity" value="'+esc(visit.teacher_activity||'')+'"></label></div><label>ملاحظات تلاوة المعلم<textarea name="recitation" rows="3">'+esc(visit.teacher_recitation||'')+'</textarea></label>'+
@@ -356,7 +398,7 @@ async function openVisit(root,visit,sc){
  b.querySelectorAll('[data-nonexec-reason]').forEach(s=>s.onchange=calc);
  calc();
  const autoAnalysis=()=>{
-   const evaluated=ITEMS.slice(0,18).map(x=>{
+   const evaluated=first18.map(x=>{
      const raw=form.querySelector('[name="score_'+x.id+'"]').value,reason=form.querySelector('[name="reason_'+x.id+'"]')?.value||'';
      return {...x,observedScore:raw===''?null:Number(raw),nonExecutionReason:reason,score:effectiveScore(raw,reason),exempt:Number(raw)===0&&isExemptReason(reason)};
    }).filter(x=>x.score!==null&&!x.exempt);
@@ -386,9 +428,9 @@ async function openVisit(root,visit,sc){
  };
  action(b,'[data-sv-action="auto-analysis"]',autoAnalysis);
  const collect=async(final)=>{
-   const missingReason=ITEMS.slice(0,18).find(x=>form.querySelector('[name="score_'+x.id+'"]').value==='0'&&!form.querySelector('[name="reason_'+x.id+'"]')?.value);
+   const missingReason=first18.find(x=>form.querySelector('[name="score_'+x.id+'"]').value==='0'&&!form.querySelector('[name="reason_'+x.id+'"]')?.value);
    if(missingReason)throw Error('حدّد سبب عدم التنفيذ في بند «'+missingReason.skill+'» قبل الحفظ.');
-   const scores=ITEMS.map(x=>{
+   const scores=visitItems.map(x=>{
      const raw=form.querySelector('[name="score_'+x.id+'"]').value,reason=form.querySelector('[name="reason_'+x.id+'"]')?.value||'';
      const observed=raw===''?null:Number(raw);
      return {id:x.id,section:x.section,skill:x.skill,indicator:x.indicator,observedScore:observed,nonExecutionReason:reason||null,score:effectiveScore(raw,reason)};
@@ -486,8 +528,9 @@ const arabicVisitStatus = status => ({draft:'مسودة',scheduled:'مجدولة
 
 async function page(root){
  const a=await access(),roles=a.roles||[],isTeacher=roles.includes('teacher')&&!roles.some(x=>['admin','manager','supervisor'].includes(x)),canManage=roles.some(x=>['admin','manager','supervisor'].includes(x)),canTemplates=roles.some(x=>['admin','manager'].includes(x)),sc=await scopes();
- root.innerHTML='<div class="sv-page-head"><div><span class="sl-kicker">الحصيلة الإشرافية</span><h2>الزيارات الإشرافية</h2><p>تخطيط الدورات، جدولة الزيارات، استمارة التقييم، التغذية الراجعة، وخطط التحسين في مسار واحد.</p></div><div class="sl-toolbar">'+(canManage?btn('دورة إشرافية جديدة','new-cycle')+btn('زيارة يدوية','manual-visit'):'')+(canTemplates?btn('قوالب التقارير والشهادات','templates'):'')+'</div></div><div data-sv-main><p>جارٍ تحميل الزيارات…</p></div>';
+ root.innerHTML='<div class="sv-page-head"><div><span class="sl-kicker">الحصيلة الإشرافية</span><h2>الزيارات الإشرافية</h2><p>تخطيط الدورات، جدولة الزيارات، استمارة التقييم، التغذية الراجعة، وخطط التحسين في مسار واحد.</p></div><div class="sl-toolbar">'+(canManage?btn('دورة إشرافية جديدة','new-cycle')+btn('زيارة يدوية','manual-visit'):'')+(canTemplates?btn('قوالب التقارير والشهادات','templates'):'')+(canManage?btn('استمارة الجهة','own-visit-form'):'')+'</div></div><div data-sv-main><p>جارٍ تحميل الزيارات…</p></div>';
  if(canManage){action(root,'[data-sv-action="new-cycle"]',()=>createCycle(root,sc));action(root,'[data-sv-action="manual-visit"]',()=>manualVisit(root,sc))}if(canTemplates)action(root,'[data-sv-action="templates"]',()=>templatesPanel(root,sc,a))
+ if(canManage)action(root,'[data-sv-action="own-visit-form"]',()=>ownVisitForm(sc,a));
  const main=root.querySelector('[data-sv-main]');
  const [cycles,visits]=await Promise.all([
    canManage?res(sb().from('supervision_visit_cycles').select('*').order('start_date',{ascending:false}).limit(50)):Promise.resolve([]),
