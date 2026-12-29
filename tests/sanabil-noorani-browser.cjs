@@ -13,7 +13,7 @@ ctx.makeRpc=async(name,p)=>{
  calls.push([name,p]);
  if(name==='get_noorani_workspace')return JSON.parse(JSON.stringify(current));
  if(name==='save_noorani_circle_plan'){current.plan={good:p.p_good,very_good:p.p_very_good,excellent:p.p_excellent,middle:p.p_middle,final:p.p_final,revision:1};return current.plan}
- if(name==='save_noorani_position'){current.students[0]={...current.students[0],lesson:p.p_lesson,level:p.p_level,revision:2};return 2}
+ if(name==='save_noorani_student_settings'){current.students[0]={...current.students[0],lesson:p.p_lesson,level:p.p_level,revision:2};return 2}
  if(name==='save_noorani_recitation'){current.students[0].daily={lesson:p.p_lesson,target:current.plan[current.students[0].level],lines:p.p_lines,unit:p.p_unit,count:p.p_count,rating:p.p_rating,revision:1};return 1}
  throw Error(name);
 };

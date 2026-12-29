@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>القاعدة النورانية | سنابل الوحي</title>
+<style>
+@font-face{font-family:Yamama;src:url('/assets/fonts/Alyamama-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:Yamama;src:url('/assets/fonts/Alyamama-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+:root{color-scheme:light;--ink:#073c34;--green:#0d6350;--gold:#d8bd88;--line:#dce7e2}
+*{box-sizing:border-box}body{margin:0;background:#f8f5ee;color:var(--ink);font-family:Yamama,Tahoma,sans-serif}
+main{width:min(100%,920px);margin:auto;padding:14px}.hero,.media{border-radius:16px;padding:18px}
+.hero{background:#073c34;color:white}.hero small{color:var(--gold);font-weight:700}h1,h2{margin:4px 0 9px}p{margin:4px 0 9px}
+.media{background:white;border:1px solid var(--line);margin-top:12px}
+nav,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+button,select,a.btn{font:inherit;padding:7px 11px;min-height:44px;border:1px solid #a8bfb6;border-radius:9px;background:#f8fdfb;color:#074a3b}
+select{max-width:100%}a.btn{text-decoration:none}button{cursor:pointer}button:disabled{opacity:.55}
+.play{background:var(--green);color:white;border-color:var(--green)}#placeholder{padding:18px 8px 6px}
+iframe{width:100%;aspect-ratio:16/9;border:0;margin-top:14px;background:#071c18;border-radius:12px}
+</style>
+</head>
+<body>
+<main>
+<section class="hero"><small>سنابل الوحي · حلقات التلقين</small><h1>القاعدة النورانية</h1><p>الدروس ١–١٦ بالصوت والصورة، من سلسلة الناشر بصوت الشيخ محمد فاروق الراعي.</p></section>
+<section class="media" aria-labelledby="lesson-title">
+<nav aria-label="اختيار الدرس"><label for="lesson">الدرس</label><select id="lesson"></select><button id="prev" type="button">السابق</button><button id="next" type="button">التالي</button></nav>
+<h2 id="lesson-title"></h2>
+<div class="controls"><button class="play" id="play" type="button">تشغيل داخل المنصة</button>
+<a class="btn" id="watch" target="_blank" rel="noopener">مشاهدة على YouTube</a>
+<a class="btn" href="https://furqangroup.com/SE/news/73" target="_blank" rel="noopener">مصدر الناشر</a></div>
+<div id="player"></div><p id="placeholder" role="status">يُحمَّل المشغّل الخارجي عند اختيار التشغيل فقط. إن لم يعمل، افتح التسجيل من رابط المشاهدة.</p>
+</section></main>
+<script>
+(()=>{
+'use strict';
+const ids=['wO2DRVC-g9w','gY_BOUVMqxI','dXmgVgDnSQ4','d5T5sUkZnx0','NltqYdG1D-E','MkkP3D8z7kI','4PyxmO2vO-M','IRSimXTF9-c','mNYli6aW_v8','tGjkXsazIQM','EqJredlgbDA','oH6_jLcvzUc','p97yuoQu4hQ','vkdsx8S2y0c','0gINW5vhOU0','YFDac5KAyCQ'];
+const by=id=>document.getElementById(id),label=i=>'الدرس '+i.toLocaleString('ar-SA');
+const el=by('lesson'),player=by('player');let n=Number(new URLSearchParams(location.search).get('lesson'));
+if(!Number.isInteger(n)||n<1||n>ids.length)n=1;
+for(let i=1;i<=ids.length;i++){const o=document.createElement('option');o.value=String(i);o.textContent=label(i);el.append(o)}
+const render=()=>{
+ el.value=String(n);by('lesson-title').textContent=label(n);by('prev').disabled=n===1;by('next').disabled=n===ids.length;
+ by('watch').href='https://www.youtube.com/watch?v='+ids[n-1];
+ player.replaceChildren();by('play').disabled=false;
+};
+el.addEventListener('change',()=>{n=Number(el.value);render()});
+by('prev').addEventListener('click',()=>{if(n>1){n--;render()}});
+by('next').addEventListener('click',()=>{if(n<ids.length){n++;render()}});
+by('play').addEventListener('click',()=>{
+ const frame=document.createElement('iframe');frame.title='القاعدة النورانية · '+label(n);
+ frame.src='https://www.youtube-nocookie.com/embed/'+ids[n-1];
+ frame.allow='fullscreen; encrypted-media; picture-in-picture';frame.allowFullscreen=true;
+ frame.referrerPolicy='strict-origin-when-cross-origin';
+ player.replaceChildren(frame);by('play').disabled=true;
+});
+render();
+})();
+</script>
+</body>
+</html>

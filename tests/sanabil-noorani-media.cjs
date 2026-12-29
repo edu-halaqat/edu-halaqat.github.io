@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+const page=fs.readFileSync('noorani-practice.html','utf8'),live=fs.readFileSync('sanabil-live-v12.js','utf8');
+const dom=new JSDOM(page,{url:'https://snabilalwahy.com/noorani-practice.html?lesson=16&embed=1',runScripts:'dangerously'});
+const d=dom.window.document,q=id=>d.getElementById(id);
+assert.equal(q('lesson').options.length,16);assert.equal(q('lesson').value,'16');
+assert(q('next').disabled);assert(!d.querySelector('iframe'));assert.match(q('watch').href,/YFDac5KAyCQ$/);
+q('play').click();const f=d.querySelector('iframe');
+assert.equal(f.src,'https://www.youtube-nocookie.com/embed/YFDac5KAyCQ');
+assert.equal(f.referrerPolicy,'strict-origin-when-cross-origin');
+q('prev').click();assert(!d.querySelector('iframe'));assert.match(q('watch').href,/0gINW5vhOU0$/);
+assert.match(live,/const isNoorBayanCircle=c=>c\?\.circle_type==='حلقات التلقين'&&!isNooraniCircle\(c\)/);
+assert.match(live,/const talaqqinCircles=new Set\(scope.circles.filter\(isTalaqqinPlanCircle\)/);
+assert.match(live,/مسار نور البيان/);assert.match(live,/مسار القاعدة النورانية/);
+assert.match(live,/if\(isNooraniCircle\(circleMeta\)\)/);
+assert.match(live,/save_noorani_complex_plan/);assert.match(live,/reset_noorani_circle_plan/);
+console.log('PASS: separation from Quran and Noor Bayan, official 16-entry media selector, click-to-load, privacy domain and direct fallback.');
