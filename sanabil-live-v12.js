@@ -1,6 +1,6 @@
 /* Sanabil live modules. All reads and writes use the signed-in SDK and database RLS. */
 (()=>{'use strict';
-window.__SanabilLiveBuild='20261229-noorani1';
+window.__SanabilLiveBuild='20261229-talaqqin2';
 const talaqqinOrder=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,35,22,23,24,25,26,27,28,29,30,36,37,38,31,32,33,34],talaqqinRank=n=>{const i=talaqqinOrder.indexOf(Number(n));return i<0?(Number(n)||Infinity)+talaqqinOrder.length:i+1};
 const THEME_KEY='sanabil-theme-v1';
 const applySanabilTheme=dark=>{document.documentElement.dataset.sanabilTheme=dark?'dark':'light';
@@ -11,7 +11,7 @@ const roles={admin:'مدير النظام',manager:'مدير المؤسسة',sup
 const sb=()=>{if(!window.supabaseClient)throw Error('جارٍ تهيئة الاتصال، أعد المحاولة.');return window.supabaseClient};
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const result=async q=>{const r=await q;if(r.error){if(String(r.error.code)==='57014')throw Error('انتهت مهلة الخادم قبل تأكيد إتمام العملية. أُلغيت المعاملة؛ حدّث البيانات ثم أعد المحاولة دون تكرار الحفظ سريعًا.');throw Error(r.error.message)}return r.data};
+const result=async q=>{const r=await q;if(r.error){if(String(r.error.code)==='57014')throw Error('انتهت مهلة الخادم قبل تأكيد إتمام العملية. أُلغيت المعاملة؛ حدّث البيانات ثم أعد المحاولة دون تكرار الحفظ سريعًا.');throw Object.assign(Error(r.error.message),{code:r.error.code})}return r.data};
 const measure=(name,fn)=>window.SanabilPerformance?window.SanabilPerformance.track(name,fn):fn();
 const rpcDirect=(name,args)=>measure('rpc:'+name,()=>result(sb().rpc(name,args)));
 const CACHEABLE_RPCS=new Set(['my_access','circle_session_access','get_daily_assignments',
@@ -2019,19 +2019,40 @@ async function openRecitationTrackEditor(root,circle,date){
  });
 }
 const isNooraniCircle=c=>/النوراني[ةه]/u.test(String(c?.name||'')+' '+String(c?.circle_type||''));
+const isNoorBayanCircle=c=>c?.circle_type==='حلقات التلقين'&&!isNooraniCircle(c);
+const isTalaqqinPlanCircle=c=>isNooraniCircle(c)||isNoorBayanCircle(c);
+const openNooraniPractice=lesson=>{
+ const body=modal('القاعدة النورانية · الدروس صوتًا وصورة');
+ const frame=document.createElement('iframe');
+ frame.title='منهج القاعدة النورانية';
+ frame.src='/noorani-practice.html?embed=1&lesson='+encodeURIComponent(Number(lesson)||1);
+ frame.allow='fullscreen';frame.allowFullscreen=true;
+ frame.style.cssText='display:block;width:100%;height:min(74dvh,800px);border:0';
+ const fallback=document.createElement('a');
+ fallback.href=frame.src;fallback.target='_blank';fallback.rel='noopener';
+ fallback.textContent='فتح الدروس في صفحة مستقلة';
+ body.closest('dialog').style.maxWidth='min(1080px,96vw)';body.append(fallback,frame);
+};
 const nooraniLevels=[{id:'good',name:'جيد'},{id:'very_good',name:'جيد جدًا'},{id:'excellent',name:'ممتاز'}];
 const nooraniRatings=[...nooraniLevels,{id:'repeat',name:'يحتاج إعادة'}];
 const nooraniLessons=Array.from({length:16},(_,i)=>({id:i+1,name:'الدرس '+(i+1).toLocaleString('ar-SA')}));
 const nooraniReview=(lesson,plan)=>lesson<=4
  ?{unit:'lessons',count:lesson-1,label:lesson===1?'لا مراجعة قبل الدرس الأول':'جميع الدروس السابقة (١ إلى '+(lesson-1).toLocaleString('ar-SA')+')'}
  :{unit:'pages',count:lesson>=10?plan.final:plan.middle,label:(lesson>=10?plan.final:plan.middle).toLocaleString('ar-SA')+' صفحات من السابق'};
+const nooraniReviewForStudent=(lesson,plan,student)=>{
+ if(!student.reviewMode||student.reviewAmount==null)return nooraniReview(lesson,plan);
+ const unit=student.reviewMode;
+ const count=lesson===1?0:unit==='lessons'?Math.min(lesson-1,student.reviewAmount):student.reviewAmount;
+ return {unit,count,label:count.toLocaleString('ar-SA')+' '+(unit==='lessons'?'دروس':'صفحات')+' وفق الخطة الخاصة'};
+};
+const nooraniOptional=(root,key,min,max)=>val(root,key)===''?null:nooraniInt(root,key,min,max);
 const nooraniInt=(root,key,min,max)=>{
  const node=root.querySelector('[name="'+key+'"]'),value=node?.value.trim(),n=Number(value);
  if(!value||!Number.isInteger(n)||n<min||n>max)throw Error('أدخل عددًا من '+min+' إلى '+max+'.');
  return n;
 };
 const nooraniNumber=(label,k,v,min=1,max=50)=>'<label>'+esc(label)+'<input name="'+k+'" type="number" inputmode="numeric" min="'+min+'" max="'+max+'" step="1" value="'+esc(v??'')+'" required></label>';
-async function openNooraniWorkspace(circles,initial,date=null){
+async function openNooraniWorkspace(circles,initial,date=null,canManageComplex=false){
  const c=circles.filter(isNooraniCircle);
  if(!c.length)throw Error('لا توجد حلقة نورانية مسندة إلى حسابك.');
  const b=modal(date?'تسميع النورانية · '+date:'الخطة العامة · النورانية');
@@ -2046,19 +2067,46 @@ async function openNooraniWorkspace(circles,initial,date=null){
   const plan=state.plan, students=state.students||[];
   const summary='<section class="sl-plan-builder"><h3>الخطة العامة للنورانية · ١٦ درسًا</h3><p>الدرس اليومي بالأسطر: جيد '+esc(plan.good)+'، جيد جدًا '+esc(plan.very_good)+'، ممتاز '+esc(plan.excellent)+
    '.</p><p>المراجعة: الدروس ١–٤ جميع ما سبق، ومن ٥ إلى ٩ '+esc(plan.middle)+' صفحات، ومن ١٠ إلى ١٦ '+esc(plan.final)+' صفحات.</p></section>';
-  const editor=date?'':'<details><summary>تعديل الخطة العامة لهذه الحلقة</summary><fieldset data-noorani-plan class="sl-plan-builder"><legend>مقادير الدرس والمراجعة</legend><div class="form-grid two">'+
+  const editor=date?'':'<details><summary>تعديل الخطة الافتراضية</summary><fieldset data-noorani-plan class="sl-plan-builder"><legend>نطاق التطبيق ومقادير الدرس والمراجعة</legend>'+
+   (canManageComplex?select('تطبيق الخطة على','nooraniScope',[{id:'circle',name:'الحلقة المختارة'},{id:'complex',name:'المجمع كاملًا · حلقات النورانية'}],'circle'):'<p>تنطبق التعديلات على الحلقة المسندة إلى حسابك فقط.</p>')+
+   '<div class="form-grid two">'+
    nooraniNumber('جيد · أسطر','good',plan.good)+nooraniNumber('جيد جدًا · أسطر','very_good',plan.very_good)+nooraniNumber('ممتاز · أسطر','excellent',plan.excellent)+
    nooraniNumber('٥ إلى ٩ · صفحات','middle',plan.middle)+nooraniNumber('١٠ إلى ١٦ · صفحات','final',plan.final)+
-   '</div><p>يطبّق التعديل على هذه الحلقة فقط، ولا يغيّر الحصائل السابقة.</p>'+button('حفظ خطة الحلقة','noorani-save-plan')+'</fieldset></details>';
-  content.innerHTML=summary+editor+(date&&!state.allowed?'<p class="sl-rule-note">الجلسة مقفلة لهذا التاريخ؛ يمكن عرض الحصيلة السابقة فقط.</p>':'')+
+   '</div><p data-noorani-plan-info>'+esc(plan.source==='circle'?'تستخدم الحلقة خطة خاصة بها.':plan.source==='complex'?'ترث الحلقة خطة المجمع.':'تستخدم الحلقة الخطة العامة للنورانية.')+'</p>'+
+   '<p>الخطة البديلة للطالب ومقاديره الخاصة والحصائل السابقة لا تتغير.</p>'+button('حفظ الخطة الافتراضية','noorani-save-plan')+
+   (plan.source==='circle'?button('إلغاء تخصيص الحلقة والعودة إلى الافتراضي','noorani-inherit'):'')+'</fieldset></details>';
+  content.innerHTML=summary+editor+button('عرض دروس القاعدة النورانية صوتًا وصورة','noorani-lesson-library')+(date&&!state.allowed?'<p class="sl-rule-note">الجلسة مقفلة لهذا التاريخ؛ يمكن عرض الحصيلة السابقة فقط.</p>':'')+
    '<p data-noorani-status role="status">'+esc(notice)+'</p>'+
    (students.length?select('الطالب','nooraniStudent',students,content.dataset.lastStudent||students[0].id)+'<div data-noorani-student></div>':'<p>لا يوجد طلاب نشطون ضمن إسنادك في هذه الحلقة.</p>');
-  const form=content.querySelector('[data-noorani-plan]');
+  action(content,content.querySelector('[data-action="noorani-lesson-library"]'),()=>openNooraniPractice(1));
+  const form=content.querySelector('[data-noorani-plan]'),scopeInput=form?.querySelector('[name="nooraniScope"]');
+  const planButton=form?.querySelector('[data-action="noorani-save-plan"]');
+  const resetButton=form?.querySelector('[data-action="noorani-inherit"]');
+  let editingPlan=plan,planToken=0;
+  scopeInput?.addEventListener('change',async()=>{
+   const token=++planToken,whole=scopeInput.value==='complex';
+   planButton.disabled=true; if(resetButton)resetButton.hidden=whole;
+   try{
+    const next=whole?await rpcDirect('get_noorani_complex_plan',{p_circle:circle}):plan;
+    if(token!==planToken||sequence!==epoch)return;
+    editingPlan=next;
+    for(const k of ['good','very_good','excellent','middle','final'])form.querySelector('[name="'+k+'"]').value=next[k];
+    form.querySelector('[data-noorani-plan-info]').textContent=whole
+      ?'التعديل يشمل حلقات النورانية في هذا المجمع التي لا تملك خطة خاصة.'
+      :'التعديل يخص الحلقة المختارة فقط.';
+    planButton.disabled=false;
+   }catch(e){if(token===planToken&&sequence===epoch)msg(form,e.message,true)}
+  });
+  action(content,resetButton,async()=>{
+   await rpcDirect('reset_noorani_circle_plan',{p_circle:circle,p_revision:plan.revision});
+   if(sequence===epoch)await render('عادت الحلقة إلى الخطة الافتراضية الموروثة.');
+  });
   action(content,form?.querySelector('[data-action="noorani-save-plan"]'),async()=>{
    const [good,vg,ex,mid,fin]=['good','very_good','excellent','middle','final'].map(k=>nooraniInt(form,k,1,50));
    if(good>vg||vg>ex)throw Error('لا يجوز أن ينقص مقدار الأسطر في المستوى الأعلى.');
-   await rpcDirect('save_noorani_circle_plan',{p_circle:circle,p_revision:plan.revision,p_good:good,p_very_good:vg,p_excellent:ex,p_middle:mid,p_final:fin});
-   if(sequence===epoch)await render('حُفظت خطة الحلقة.');
+   const whole=scopeInput?.value==='complex';
+   await rpcDirect(whole?'save_noorani_complex_plan':'save_noorani_circle_plan',{p_circle:circle,p_revision:editingPlan.revision,p_good:good,p_very_good:vg,p_excellent:ex,p_middle:mid,p_final:fin});
+   if(sequence===epoch)await render(whole?'حُفظت الخطة الافتراضية لمجمع النورانية.':'حُفظت الخطة الخاصة بهذه الحلقة.');
   });
   const picker=content.querySelector('[name="nooraniStudent"]'), panel=content.querySelector('[data-noorani-student]');
   if(!picker)return;
@@ -2068,18 +2116,25 @@ async function openNooraniWorkspace(circles,initial,date=null){
    content.dataset.lastStudent=st.id;
    const place='<fieldset class="sl-plan-builder" data-noorani-position><legend>موضع الطالب ومستواه</legend><div class="form-grid two">'+
     select('المستوى','nooraniLevel',nooraniLevels,st.level)+select('الدرس الحالي','nooraniLesson',nooraniLessons,st.lesson)+'</div>'+
+    '<details'+(st.linesOverride!=null||st.reviewMode?' open':'')+'><summary>تخصيص خطة الطالب</summary><p>اترك المقادير الخاصة فارغة إذا أردت إرجاع الطالب إلى افتراضي الحلقة أو المجمع.</p><div class="form-grid two">'+
+    nooraniNumber('أسطر خاصة بالطالب (اختياري)','linesOverride',st.linesOverride).replace(' required','')+
+    select('وحدة مراجعة خاصة','reviewOverride',[{id:'lessons',name:'دروس'},{id:'pages',name:'صفحات'}],st.reviewMode,'حسب الخطة الافتراضية')+
+    nooraniNumber('مقدار المراجعة الخاصة (اختياري)','reviewAmount',st.reviewAmount,0).replace(' required','')+'</div></details>'+
     button('حفظ مستوى الطالب وموضعه','noorani-save-position')+'</fieldset>';
    const savePlace=()=>{
     const el=panel.querySelector('[data-noorani-position]');
     action(panel,el?.querySelector('[data-action="noorani-save-position"]'),async()=>{
      const level=val(el,'nooraniLevel'),lesson=Number(val(el,'nooraniLesson'));
      if(!nooraniLevels.some(x=>x.id===level)||lesson<1||lesson>16)throw Error('اختر المستوى والدرس أولًا.');
-     await rpcDirect('save_noorani_position',{p_circle:circle,p_student:st.id,p_level:level,p_lesson:lesson,p_revision:st.revision});
+     const unit=val(el,'reviewOverride')||null,amount=nooraniOptional(el,'reviewAmount',0,50);
+     if((unit===null)!==(amount===null))throw Error('لتخصيص المراجعة، اختر الوحدة والمقدار معًا.');
+     await rpcDirect('save_noorani_student_settings',{p_circle:circle,p_student:st.id,p_level:level,p_lesson:lesson,p_revision:st.revision,
+       p_lines:nooraniOptional(el,'linesOverride',1,50),p_review_unit:unit,p_review_count:amount});
      if(sequence===epoch)await render('حُفظ مستوى الطالب وموضعه.');
     });
    };
    if(!date){panel.innerHTML=place;savePlace();return}
-   const prev=st.daily, lesson=prev?.lesson||st.lesson, target=prev?.target||plan[st.level];
+   const prev=st.daily, lesson=prev?.lesson||st.lesson, target=prev?.target||st.linesOverride||plan[st.level];
    if(!lesson||!target){
     panel.innerHTML='<p>حدد مستوى الطالب ودرسه قبل تسجيل أول تسميع.</p>'+(state.allowed?place:'');savePlace();return;
    }
@@ -2087,14 +2142,15 @@ async function openNooraniWorkspace(circles,initial,date=null){
     panel.innerHTML=prev?'<p>الدرس '+esc(lesson)+' · الأسطر المسمّعة '+esc(prev.lines)+' · المراجعة '+esc(prev.count)+' '+(prev.unit==='pages'?'صفحات':'دروس')+' · '+esc(nooraniRatings.find(x=>x.id===prev.rating)?.name||'')+'</p>':'<p>لا توجد حصيلة مسجلة لهذا اليوم.</p>';
     return;
    }
-   const review=nooraniReview(lesson,plan);
+   const review=nooraniReviewForStudent(lesson,plan,st);
    panel.innerHTML='<fieldset class="sl-plan-builder" data-noorani-recitation><legend>حصيلة التسميع · الدرس '+esc(lesson)+'</legend>'+
     '<p>مقدار الدرس: '+esc(target)+' أسطر. '+(prev?'المراجعة المحفوظة تُعرض أدناه.':'المراجعة المقترحة: '+esc(review.label)+'.')+'</p><div class="form-grid two">'+
     nooraniNumber('الأسطر التي سُمّعت','lines',prev?.lines??target,0)+
     select('وحدة المراجعة','unit',[{id:'lessons',name:'دروس'},{id:'pages',name:'صفحات'}],prev?.unit||review.unit)+
     nooraniNumber('المقدار الذي سُمّع في المراجعة','count',prev?.count??review.count,0)+
     select('التقدير','rating',nooraniRatings,prev?.rating)+'</div>'+
-    '<p class="sl-help">أدخل ما سُمّع بالفعل. في الدرس الأول لا مراجعة.</p>'+button('حفظ حصيلة النورانية','noorani-save-recitation')+'</fieldset>'+
+    '<p class="sl-help">أدخل ما سُمّع بالفعل. في الدرس الأول لا مراجعة.</p>'+button('فتح الدرس صوتًا وصورة','noorani-open-lesson')+
+    button('حفظ حصيلة النورانية','noorani-save-recitation')+'</fieldset>'+
     (prev?'':'<details><summary>تعديل مستوى الطالب أو نقله إلى درس آخر</summary>'+place+'</details>');
    savePlace();
    const f=panel.querySelector('[data-noorani-recitation]'), unit=f.querySelector('[name="unit"]'),count=f.querySelector('[name="count"]');
@@ -2104,6 +2160,7 @@ async function openNooraniWorkspace(circles,initial,date=null){
     if(reset)count.value=String(unit.value===review.unit?review.count:0);
    };
    updateBound(false);unit.addEventListener('change',()=>updateBound(true));
+   action(panel,f.querySelector('[data-action="noorani-open-lesson"]'),()=>openNooraniPractice(lesson));
    action(panel,f.querySelector('[data-action="noorani-save-recitation"]'),async()=>{
     const rating=val(f,'rating');if(!nooraniRatings.some(x=>x.id===rating)||!['pages','lessons'].includes(unit.value))throw Error('اختر التقدير ووحدة المراجعة.');
     await rpcDirect('save_noorani_recitation',{p_circle:circle,p_student:st.id,p_date:date,p_lesson:lesson,
@@ -2179,6 +2236,13 @@ async function outcomesPage(root){
   if(navigator.onLine)scheduleSanabilOfflineRefresh();
   // Each data RPC enforces its own server-side scope. Do not render until access resolves.
   const circleMeta=l.circles.find(x=>x.id===circle);
+  if(isNooraniCircle(circleMeta)){
+    const box=root.querySelector('.sl-data');
+    box.innerHTML='<section class="sl-session-head"><div><span class="sl-kicker">حلقات التلقين</span><h3>القاعدة النورانية · '+esc(circleMeta.name)+'</h3>'+
+      '<p>تسميع الدرس بالأسطر، والمراجعة بالدروس أو الصفحات.</p></div>'+button('فتح سجل تسميع النورانية','noorani-open-current')+'</section>';
+    action(box,box.querySelector('[data-action="noorani-open-current"]'),()=>openNooraniWorkspace([circleMeta],circle,date));
+    return openNooraniWorkspace([circleMeta],circle,date);
+  }
   const [sessionInfo,{dayData,familyRequests,assignments,absences},planEditPolicy]=await Promise.all([
    measure('session:permission',async()=>{
     const info=await rpc('circle_session_access',{p_circle_id:circle,p_date:date});
@@ -3255,7 +3319,36 @@ async function outcomesPage(root){
 
 
 async function talaqqinPlansPage(root,scope){
-  const circles=(scope?.circles||[]).filter(x=>x.circle_type==='حلقات التلقين');
+ const all=scope?.circles||[],noorani=all.filter(isNooraniCircle),bayan=all.filter(isNoorBayanCircle);
+ const actor=await access();
+ const canManageComplex=(actor?.roles||[]).some(x=>['admin','manager','supervisor'].includes(x));
+ root.innerHTML='<section class="sl-session-head"><div><span class="sl-kicker">الخطط التعليمية</span><h2>خطط حلقات التلقين</h2>'+
+  '<p>لكل مسار منهجه وخطته وحصيلته.</p></div></section><nav class="sl-plan-type-tabs" aria-label="مسارات حلقات التلقين">'+
+  (bayan.length?button('مسار نور البيان','talaqqin-bayan'):'')+(noorani.length?button('مسار القاعدة النورانية','talaqqin-noorani'):'')+
+  '</nav><section data-talaqqin-body></section>';
+ const box=root.querySelector('[data-talaqqin-body]'),tabs=['bayan','noorani'];
+ let pending=0;
+ const pick=async key=>{
+  const token=++pending,section=document.createElement('section');
+  box.replaceChildren(section);
+  for(const value of tabs){
+   const tab=root.querySelector('[data-action="talaqqin-'+value+'"]');
+   if(tab){tab.setAttribute('aria-pressed',String(key===value));tab.classList.toggle('button-primary',key===value)}
+  }
+  if(key==='bayan'){await noorBayanPlansPage(section,{...scope,circles:bayan});return}
+  if(token!==pending)return;
+  section.innerHTML='<section class="sl-plan-catalog"><h3>القاعدة النورانية · ١٦ درسًا</h3>'+
+   '<p>طبّق خطة الحلقة أو افتراضي المجمع، ثم خصّص مستوى أي طالب ومقداره عند الحاجة.</p>'+
+   button('الخطة العامة للنورانية','noorani-plan')+button('الدروس صوتًا وصورة','noorani-media')+'</section>';
+  action(section,section.querySelector('[data-action="noorani-plan"]'),()=>openNooraniWorkspace(noorani,null,null,canManageComplex));
+  action(section,section.querySelector('[data-action="noorani-media"]'),()=>openNooraniPractice(1));
+ };
+ for(const key of tabs)action(root,root.querySelector('[data-action="talaqqin-'+key+'"]'),()=>pick(key));
+ if(bayan.length||noorani.length)await pick(bayan.length?'bayan':'noorani');
+ else box.textContent='لا توجد حلقات تلقين مسندة إلى حسابك.';
+}
+async function noorBayanPlansPage(root,scope){
+  const circles=(scope?.circles||[]).filter(isNoorBayanCircle);
   if(!circles.length){
     root.innerHTML='<section class="sl-session-head"><h2>خطط حلقات التلقين</h2><p>لم تُسند إليك حاليًا حلقة تلقين نشطة.</p></section>';
     return;
@@ -3347,17 +3440,19 @@ const complexPlanUnits=[
 const complexPlanDirections=[{id:'toward_nas',name:'نحو الناس'},{id:'toward_fatiha',name:'نحو الفاتحة'}];
 const complexPlanNames={memorization:'الحفظ الجديد',recent:'المراجعة الصغرى',major:'المراجعة الكبرى'};
 const complexPlanDefault=(id,manage=false)=>rpcDirect('get_complex_plan_default',{p_complex_id:id,p_manage:manage});
+const circlePlanDefault=(id,manage=false)=>rpcDirect('get_circle_plan_default',{p_circle_id:id,p_manage:manage});
 const complexPlanEditorControl=()=>button('الخطة العامة للمجمع','complex-plan-default');
 const complexPlanPlanAmount=t=>t?(String(t.amount)+' '+(complexPlanUnits.find(u=>u.id===t.unit)?.name||'')):'غير مفعّلة';
 const renderComplexPlanReference=(label,body)=>body?'<details><summary>'+esc(label)+'</summary><p style="white-space:pre-line">'+esc(body)+'</p></details>':'';
-async function openComplexPlanEditor(root,complex){
- if(!complex)throw Error('لا يوجد مجمع متاح.');
- const b=modal('الخطة العامة للمجمع');
+async function openComplexPlanEditor(root,complex,circle=null){
+ if(!complex&&!circle)throw Error('لا يوجد نطاق متاح للخطة.');
+ const target=circle||complex,scopeLabel=circle?'الحلقة':'المجمع';
+ const b=modal(circle?'الخطة العامة للحلقة':'الخطة العامة للمجمع');
  const stateBox=document.createElement('div');stateBox.setAttribute('aria-live','polite');
- b.append(stateBox);stateBox.textContent='جارٍ تحميل خطة '+complex.name+'…';
+ b.append(stateBox);stateBox.textContent='جارٍ تحميل خطة '+target.name+'…';
  let state;
  const render=()=>{
-   const draft=state.draft||state.approved||{name:'خطة '+complex.name};
+   const draft=state.draft||state.approved||{name:'خطة '+target.name};
    const tracks=['memorization','recent','major'].map(k=>{
      const t=draft[k]||{}, review=k!=='memorization', required=review&&state.requireReviews;
      if(!review&&draft.boundaries)return '<fieldset class="sl-plan-builder"><legend>الحفظ الجديد</legend>'
@@ -3378,8 +3473,9 @@ async function openComplexPlanEditor(root,complex){
          +field(gr.name+' · المقدار',key+'Amount','number',t.amount??'','required min="1" max="45" step="1"');
      }).join('')+'</div>').join('')
      +'<p class="sl-help">هذه الحدود تحدد مقدار الحفظ عند اختيار المرحلة والتقدير. استخدم «خطة خاصة» عندما ينص المرجع على أن يحدد المعلم المقدار.</p></fieldset>':'';
-   stateBox.innerHTML='<p class="sl-rule-note"><b>'+esc(complex.name)+'</b> · '+(state.approved?'مفعّلة للطلاب بلا خطة قائمة':'مسودة غير مفعّلة')
-     +'</p><form><p>لا تتأثر الخطط أو الحصائل الحالية. عند إعداد خطة لأول مرة تُقترح هذه الخطة؛ يستطيع المعلم اختيار خطة خاصة أو علاجية بدلًا منها.</p>'
+   stateBox.innerHTML='<p class="sl-rule-note"><b>'+esc(target.name)+'</b> · '+(state.approved?'مفعّلة للطلاب بلا خطة قائمة':state.inherits?'تتبع افتراضي المجمع: '+esc(state.inherits):'لا توجد افتراضية مفعّلة')
+     +'</p><form><p>لا تتأثر الخطط أو الحصائل الحالية. عند إعداد خطة لأول مرة تُستخدم الافتراضية المعتمدة؛ يستطيع المعلم اختيار خطة خاصة أو علاجية بدلًا منها. '
+     +(circle?'تتقدم افتراضية الحلقة على افتراضي المجمع.':'الحلقات التي لها افتراضية معتمدة تحتفظ بها.')+'</p>'
      +field('اسم الخطة','name','text',draft.name,'required maxlength="120"')
      +(state.requireReviews?'<p id="complex-required-reviews" class="sl-help">حدد المراجعة الصغرى والكبرى كلًّا على حدة قبل الاعتماد.</p>':'')
      +renderComplexPlanReference('مرجع الحفظ',draft.memorizationPolicy)
@@ -3410,20 +3506,21 @@ async function openComplexPlanEditor(root,complex){
            return [gr.id,{unit:val(form,key+'Unit'),amount:Number(val(form,key+'Amount'))}];
          }))]));
      }
-     if(mode==='approve'&&!confirm('تفعيل الافتراضية لهذا المجمع فقط، دون تغيير الخطط أو الحصائل الحالية؟'))return;
+     if(mode==='approve'&&!confirm((circle?'تفعيل الافتراضية لهذه الحلقة فقط':'تفعيل الافتراضية على مستوى المجمع')+'، دون تغيير الخطط أو الحصائل الحالية؟'))return;
      if(mode==='disable'&&!confirm('إيقاف الافتراضية دون تعديل خطط أي طالب حالي؟'))return;
      busy=true;
      const controls=Array.from(form.elements);controls.forEach(e=>{e.disabled=true});
      try {
-       state=await rpcDirect('set_complex_plan_default',{p_complex_id:complex.id,p_expected_revision:state.revision,p_action:mode,p_draft:config});
-       render();msg(stateBox,mode==='draft'?'حُفظت المسودة دون تغيير الخطة المفعلة.':mode==='approve'?'اعتُمدت الخطة الافتراضية للمجمع.':'أُوقفت الخطة الافتراضية. الخطة المحفوظة متاحة للتعديل.');
+       state=await rpcDirect(circle?'set_circle_plan_default':'set_complex_plan_default',
+         {...(circle?{p_circle_id:circle.id}:{p_complex_id:complex.id}),p_expected_revision:state.revision,p_action:mode,p_draft:config});
+       render();msg(stateBox,mode==='draft'?'حُفظت المسودة دون تغيير الخطة المفعلة.':mode==='approve'?(circle?'اعتُمدت الخطة الافتراضية للحلقة.':'اعتُمدت الخطة الافتراضية للمجمع.'):'أُوقفت الخطة الافتراضية. الخطة المحفوظة متاحة للتعديل.');
      } finally {busy=false;controls.forEach(e=>{e.disabled=false})}
    };
    for(const mode of ['draft','approve','disable'])action(stateBox,form.querySelector('[data-action="complex-'+mode+'"]'),()=>save(mode));
  };
  try{
-   state=await complexPlanDefault(complex.id,true);
-   if(!state?.canManage)throw Error('تعديل الخطة العامة خاص بمشرف المجمع والإدارة.');
+   state=circle?await circlePlanDefault(circle.id,true):await complexPlanDefault(complex.id,true);
+   if(!state?.canManage)throw Error('لا تملك صلاحية تعديل الخطة العامة ضمن هذا النطاق.');
    render();
  }catch(error){stateBox.textContent=error.message||'تعذر تحميل الخطة العامة.'}
 }
@@ -3449,7 +3546,6 @@ async function plansPage(root){
  const scope=await lookups();
  const accessInfo=await access();
  const canManageComplexPlan=(accessInfo?.roles||[]).some(role=>['admin','manager','supervisor'].includes(role));
- const nooraniCircles=scope.circles.filter(isNooraniCircle);
  const manageDefault=complexId=>{
    const complexes=scope.complexes||[];
    if(complexId)return openComplexPlanEditor(root,complexes.find(c=>c.id===complexId));
@@ -3461,16 +3557,15 @@ async function plansPage(root){
      picker.closest('dialog').close();return openComplexPlanEditor(root,chosen);
    });
  };
- const defaultButton=(canManageComplexPlan&&(scope.complexes||[]).length?complexPlanEditorControl():'')+
-    (nooraniCircles.length?button('الخطة العامة للنورانية','noorani-plan'):'');
- const bindComplexEditor=id=>{
-   action(root,root.querySelector('[data-action="complex-plan-default"]'),()=>manageDefault(id));
-   action(root,root.querySelector('[data-action="noorani-plan"]'),()=>openNooraniWorkspace(nooraniCircles,
-     root.querySelector('[name="planCircle"]')?.value));
- };
+ const defaultButton=canManageComplexPlan&&(scope.complexes||[]).length?complexPlanEditorControl():'';
+ const bindComplexEditor=id=>action(root,root.querySelector('[data-action="complex-plan-default"]'),()=>manageDefault(id));
  const scopeKey='sanabil_plan_scope_v1:'+(accessInfo?.profile?.id||'');
  const wholeChoices=canManageComplexPlan?(scope.complexes||[]).map(c=>({id:'complex:'+c.id,name:'المجمع كاملًا · '+c.name,complex:c})):[];
  const currentWhole=wholeChoices.find(c=>c.id===localStorage.getItem(scopeKey));
+ const talaqqinEntry=scope.circles.some(isTalaqqinPlanCircle)?button('خطط حلقات التلقين','open-talaqqin-plans'):'';
+ const bindTalaqqinEntry=()=>action(root,root.querySelector('[data-action="open-talaqqin-plans"]'),async()=>{
+   const b=modal('خطط حلقات التلقين');await talaqqinPlansPage(b,scope);
+ });
  const scopePicker=(circles,current)=>wholeChoices.length
    ?select('نطاق الخطة','planCircle',[...wholeChoices,...circles],current)
    :select('الحلقة الحالية','planCircle',circles,current);
@@ -3485,15 +3580,15 @@ async function plansPage(root){
      }
    });
  };
- if(currentWhole){
+ if(currentWhole&&(!scope.circles.length||scope.circles.some(c=>!isTalaqqinPlanCircle(c)))){
    const [methods,approval]=await Promise.all([rpc('list_plan_methodologies',{}).catch(()=>[]),
      navigator.onLine?complexPlanDefault(currentWhole.complex.id).catch(()=>null):Promise.resolve(null)]);
-   const circles=scope.circles.filter(c=>c.circle_type!=='حلقات التلقين');
+   const circles=scope.circles.filter(c=>!isTalaqqinPlanCircle(c));
    root.innerHTML='<div class="sl-toolbar sl-plan-circle-filter">'+scopePicker(circles,currentWhole.id)+'</div>'+
      '<section class="sl-session-head"><div><span class="sl-kicker">نطاق الخطة: المجمع كاملًا</span><h2>'+esc(currentWhole.complex.name)+'</h2>'+
-     '<p>أنشئ خطة افتراضية لجميع حلقات القرآن في هذا المجمع دون اختيار حلقة. الخطط والحصائل الحالية لا تتغير.</p></div></section>'+
-     '<div class="sl-toolbar">'+defaultButton+'</div>'+sanabilPlanCatalogHtml(methods,approval?.approved);
-   bindComplexEditor(currentWhole.complex.id);
+     '<p>أنشئ خطة افتراضية لجميع حلقات القرآن في هذا المجمع دون اختيار حلقة. وتبقى افتراضية الحلقة الخاصة مقدمة على افتراضي المجمع. الخطط والحصائل الحالية لا تتغير.</p></div></section>'+
+     '<div class="sl-toolbar">'+defaultButton+talaqqinEntry+'</div>'+sanabilPlanCatalogHtml(methods,approval?.approved);
+   bindComplexEditor(currentWhole.complex.id);bindTalaqqinEntry();
    bindScopePicker(circles,chosen=>{
      const actorId=accessInfo?.profile?.id||'';
      localStorage.setItem('sanabil_plan_selected_circle_v1:'+actorId,chosen);
@@ -3509,14 +3604,11 @@ async function plansPage(root){
    bindComplexEditor();bindScopePicker([],()=>{});
    return;
  }
- if(scope.circles.every(c=>c.circle_type==='حلقات التلقين')){
+ if(scope.circles.every(isTalaqqinPlanCircle)){
    await talaqqinPlansPage(root,scope);
-   const methods=await rpc('list_plan_methodologies',{}).catch(()=>[]);
-   root.insertAdjacentHTML('afterbegin',(wholeChoices.length?'<div class="sl-toolbar sl-plan-circle-filter">'+scopePicker([],'')+'</div>':'')+defaultButton+sanabilPlanCatalogHtml(methods));
-   bindComplexEditor();bindScopePicker([],()=>{});
    return;
  }
- const talaqqinCircles=new Set(scope.circles.filter(c=>c.circle_type==='حلقات التلقين').map(c=>c.id));
+ const talaqqinCircles=new Set(scope.circles.filter(isTalaqqinPlanCircle).map(c=>c.id));
  const [allStudents,methodologies,actor]=await Promise.all([
    rows('students','id,full_name,teacher_id,circle_id,current_surah,current_ayah,memorization_level,stage',{active:true}),
    rpc('list_plan_methodologies',{}).catch(()=>[]),
@@ -3537,6 +3629,7 @@ async function plansPage(root){
    ||planCircles.find(c=>c.id===savedPlanCircle)?.id
    ||planCircles.find(c=>allStudents.some(s=>s.active!==false&&s.circle_id===c.id))?.id
    ||planCircles[0]?.id||'';
+ if(!selectedPlanCircle&&talaqqinCircles.size){await talaqqinPlansPage(root,scope);return}
  if(!selectedPlanCircle){
    root.innerHTML=(wholeChoices.length?'<div class="sl-toolbar sl-plan-circle-filter">'+scopePicker([],'')+'</div>':'')+defaultButton+sanabilPlanCatalogHtml(methodologies)+'<p class="sl-empty">لا توجد حلقة قرآن مسندة إلى حسابك لإعداد خطط طلابها.</p>';
    bindComplexEditor();bindScopePicker([],()=>{});
@@ -3544,7 +3637,16 @@ async function plansPage(root){
  }
  const complexId=planCircles.find(c=>c.id===selectedPlanCircle)?.complex_id||'';
  const approvedComplexPlan=complexId&&navigator.onLine
-   ?await complexPlanDefault(complexId).catch(()=>null):null;
+   ?await circlePlanDefault(selectedPlanCircle).catch(()=>null):null;
+ const selectedCircle=planCircles.find(c=>c.id===selectedPlanCircle);
+ const circleEditorButton=approvedComplexPlan?.canManage?button('الخطة الافتراضية للحلقة','circle-plan-default'):'';
+ const bindCircleEditor=()=>action(root,root.querySelector('[data-action="circle-plan-default"]'),()=>
+   openComplexPlanEditor(root,scope.complexes.find(c=>c.id===complexId),selectedCircle));
+ const defaultScopeNote=approvedComplexPlan?.approved
+   ?'<p class="sl-rule-note">الافتراضية المعتمدة: '+esc(approvedComplexPlan.approved.name)+' · '+
+     (approvedComplexPlan.scopeToken?.startsWith('circle:')?'خطة الحلقة':'خطة المجمع الموروثة')+'</p>':'';
+ const applyApprovedPlan=(approval,args)=>rpcDirect('apply_circle_plan_default',
+   {...args,p_approved_revision:approval.approvedRevision,p_scope_token:approval.scopeToken});
  const students=scopeStudentsToPlanCircle(allStudents,selectedPlanCircle).filter(s=>!talaqqinCircles.has(s.circle_id))
    .map(s=>resolvePlanStudentTeacher(s,scope,actorId,teacherOnly));
  const quranStudentIds=new Set(students.map(s=>s.id));
@@ -3553,9 +3655,9 @@ async function plansPage(root){
  if(!students.length){
    root.innerHTML='<div class="sl-toolbar sl-plan-circle-filter">'
      +scopePicker(planCircles,selectedPlanCircle)
-     +defaultButton+'</div>'+sanabilPlanCatalogHtml(methodologies,approvedComplexPlan?.approved)
+     +defaultButton+circleEditorButton+talaqqinEntry+'</div>'+defaultScopeNote+sanabilPlanCatalogHtml(methodologies,approvedComplexPlan?.approved)
      +'<p class="sl-empty">لا يوجد طلاب نشطون في الحلقة المحددة. اختر حلقة أخرى أو أضف طلابًا لهذه الحلقة.</p>';
-   bindComplexEditor(complexId);
+   bindComplexEditor(complexId);bindCircleEditor();bindTalaqqinEntry();
    bindScopePicker(planCircles,chosen=>{
      localStorage.setItem(planCircleKey,chosen);localStorage.setItem(outcomeCircleKey,chosen);
      plansPage(root).catch(e=>msg(root,e.message,true));
@@ -3611,14 +3713,14 @@ async function plansPage(root){
    return levels.find(lv=>levelMatches(lv,Number(s),Number(a)||1))||null;
  };
  const methodologyByCode=code=>(methodologies||[]).find(x=>x.code===code);
- const methodLabel=p=>p?.methodology_meta?.source==='complex_default'?(p.methodology_meta.name||'الخطة العامة للمجمع'):p?.methodology_code==='bir_alwalidayn'?'خطة حلقات بر الوالدين':p?.methodology_code==='aqom'?'برنامج أقوم':p?.methodology_code==='remedial'?'خطة علاجية':p?.methodology_code==='custom'?'خطة خاصة':'خطة خاصة';
+ const methodLabel=p=>['complex_default','circle_default'].includes(p?.methodology_meta?.source)?(p.methodology_meta.name||'الخطة الافتراضية'):p?.methodology_code==='bir_alwalidayn'?'خطة حلقات بر الوالدين':p?.methodology_code==='aqom'?'برنامج أقوم':p?.methodology_code==='remedial'?'خطة علاجية':p?.methodology_code==='custom'?'خطة خاصة':'خطة خاصة';
  const targetMethodLabel=code=>code==='aqom'?'برنامج أقوم':'خطة حلقات بر الوالدين';
 
  root.innerHTML=`<div class="sl-toolbar sl-plan-circle-filter">${scopePicker(planCircles,selectedPlanCircle)}</div>${staleAssignments?'<p role="alert" class="sl-rule-note">تنبيه: '+staleAssignments+' طالبًا لهم إسنادات معلمين قديمة. سيستخدم إنشاء الخطة المعلم الرسمي للحلقة، ولن تُعدّل السجلات التاريخية تلقائيًا.</p>':''}<section class="sl-session-head"><div><span class="sl-kicker">الخطة التعليمية</span><h2>بناء خطة الطالب</h2><p>الحفظ الجديد يحدد موضع تقدم الطالب، والمراجعة الصغرى تظل لصيقة بآخر موضع في الدرس، أما المراجعة الكبرى فتقبل السور والصفحات والآيات والأجزاء والأحزاب وأنصاف الأحزاب وأرباع الأحزاب.</p></div></section>
  <div class="sl-rule-note"><b>المراجعة الصغرى:</b> لا تختار لها سورة بداية ولا اتجاهًا. إذا اخترت «درس» تُحسب من الدروس المكتملة السابقة ليوم التسميع. أما المقادير الأخرى فتتبع موقع الحفظ بالمقدار المحدد، وتتحرك مع الدرس يومًا بيوم.</div>
  <div class="sl-rule-note"><b>المراجعة الكبرى:</b> يمكن ضبطها بالجزء أو الحزب أو نصف الحزب أو ربع الحزب، كما يمكن ضبطها بالسور أو الصفحات أو الآيات. وإذا انتهت المراجعة الصغرى داخل حزب أو بين حدَّين تحزيبيين، يضيف النظام المقدار الواقع بينها وبين أقرب تقسيم تلقائيًا؛ فلا يبقى محفوظ بلا مراجعة ولا يتكرر المقرر.</div>
  <div class="sl-rule-note"><b>أنواع الخطط:</b> اختر «خطة حلقات بر الوالدين» أو «برنامج أقوم» ليبني النظام الخطة وفق المنهج المعتمد حتى الختم، أو «خطة خاصة» لبناء خطة فردية بحسب مستوى الطالب وقدراته، أو «خطة علاجية» كخطة مؤقتة تهيئ الطالب للانتقال إلى أحد البرنامجين المعتمدين.</div>
- <div class="sl-toolbar">${button('إعداد خطة الطالب','bundle')}${button('إضافة مسار منفرد','new')}${defaultButton}${actorRoles.has('admin')||actorRoles.has('manager')||actorRoles.has('supervisor')?button('أيام الإجازة والتقويم','calendar-days'):''}</div>${sanabilPlanCatalogHtml(methodologies,approvedComplexPlan?.approved)}<section class="sl-juz-exam-alerts" aria-live="polite"></section><div class="sl-data"></div><section class="sl-plan-archives"></section>`;
+ <div class="sl-toolbar">${button('إعداد خطة الطالب','bundle')}${button('إضافة مسار منفرد','new')}${defaultButton}${circleEditorButton}${actorRoles.has('admin')||actorRoles.has('manager')||actorRoles.has('supervisor')?button('أيام الإجازة والتقويم','calendar-days'):''}</div>${defaultScopeNote}${sanabilPlanCatalogHtml(methodologies,approvedComplexPlan?.approved)}<section class="sl-juz-exam-alerts" aria-live="polite"></section><div class="sl-data"></div><section class="sl-plan-archives"></section>`;
 
  if(talaqqinCircles.size){
    const quranMarkup=root.innerHTML;
@@ -4403,7 +4505,7 @@ async function plansPage(root){
  const openStudentPlan=async(initial={})=>{
    let approved;
    if(complexId&&navigator.onLine){
-     try{approved=await complexPlanDefault(complexId)}catch(error){
+     try{approved=await circlePlanDefault(selectedPlanCircle)}catch(error){
        if(!['PGRST202','42883','42501'].includes(error?.code))console.warn('تعذر التحقق من الخطة العامة.',error);
      }
    }
@@ -4467,10 +4569,10 @@ async function plansPage(root){
      if(!startSurah||!startAyah)throw Error('اختر سورة البداية والآية.');
      const excluded=week.filter(([id])=>form.querySelector('[name="wd'+id+'"]').checked).map(([id])=>Number(id));
      if(excluded.length===7)throw Error('لا يمكن اختيار جميع الأيام إجازة.');
-     await rpcDirect('apply_complex_plan_default',{p_student_id:s.id,p_teacher_id:s.teacher_id,
+     await applyApprovedPlan(approved,{p_student_id:s.id,p_teacher_id:s.teacher_id,
        p_start_date:val(form,'start'),p_excluded_weekdays:excluded,p_start_surah:startSurah,p_start_ayah:startAyah,
-       p_approved_revision:approved.approvedRevision,p_stage:form.elements.stage?.value||null,p_grade:form.elements.grade?.value||null});
-     b.closest('dialog').close();await load();msg(root,'أُنشئت خطة الطالب وفق الافتراضية المعتمدة للمجمع.');
+       p_stage:form.elements.stage?.value||null,p_grade:form.elements.grade?.value||null});
+     b.closest('dialog').close();await load();msg(root,'أُنشئت خطة الطالب وفق الافتراضية المعتمدة.');
    });
  };
  const showExamAlerts=async()=>{
@@ -4513,7 +4615,7 @@ async function plansPage(root){
    plansPage(root).catch(e=>msg(root,e.message,true));
  });
  action(root,root.querySelector('[data-action="new"]'),createSingle);
- bindComplexEditor(complexId);
+ bindComplexEditor(complexId);bindCircleEditor();
  action(root,root.querySelector('[data-action="bundle"]'),()=>openStudentPlan());
  action(root,root.querySelector('[data-action="calendar-days"]'),async()=>{
    if(!window.SanabilPlanCalendar)throw Error('تعذر تحميل تقويم الإجازات. حدّث الصفحة ثم أعد المحاولة.');
@@ -4529,15 +4631,15 @@ async function plansPage(root){
      const position=await studentStart(student);
      if(position){
        try{
-         await rpcDirect('apply_complex_plan_default',{p_student_id:student.id,p_teacher_id:student.teacher_id,
+         await applyApprovedPlan(approvedComplexPlan,{p_student_id:student.id,p_teacher_id:student.teacher_id,
            p_start_date:date,p_excluded_weekdays:[5,6],p_start_surah:position.surahNo,p_start_ayah:position.ayahNo,
-           p_approved_revision:approvedComplexPlan.approvedRevision,p_stage:null,p_grade:null});
+           p_stage:null,p_grade:null});
        }catch(error){
          if(error?.code==='23505'){await load();return}
          if(error?.code!=='42501'&&error?.code!=='40001')throw error;
          await openStudentPlan({studentId:focusStudent});return;
        }
-       await load();msg(root,'فُعّلت خطة المجمع المعتمدة لهذا الطالب. أعد تحميل الحصيلة لعرض المقرر.');
+       await load();msg(root,'فُعّلت الخطة الافتراضية المعتمدة لهذا الطالب. أعد تحميل الحصيلة لعرض المقرر.');
        return;
      }
    }

@@ -6,6 +6,7 @@ function portion(a,b){const i=live.indexOf(a),j=live.indexOf(b,i);assert(i>=0&&j
 const actual=portion('const msg=','const qref=')+portion('function modal(title)','async function lookups')+
   portion('const sanabilPlanCatalogHtml=','// Preserve a teacher');
 const fixture=`
+ const isTalaqqinPlanCircle=c=>c?.circle_type==="حلقات التلقين"||/النوراني[ةه]/u.test(c?.name||"");
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const today=()=> '2026-12-24',measure=(_,fn)=>fn();
  const clone=x=>JSON.parse(JSON.stringify(x));
@@ -33,6 +34,7 @@ const fixture=`
    select(){return this},eq(k,v){filters.push([k,v]);return this},order(){return this},limit(){return this},
    get(){return (name==='students'?people:name==='plans'?plans:[]).filter(x=>filters.every(([k,v])=>x[k]===v))}
  };}});
+ let circlePreset={revision:0,approved:null,approvedRevision:null,draft:null};
  const rpcDirect=async(name,args)=>rpc(name,args);
  const rpc=async(name,args)=>{
    calls.push({name,args});
@@ -48,7 +50,24 @@ const fixture=`
      if(args.p_action==='approve'){saved.approved=clone(args.p_draft);saved.approvedRevision=saved.revision}
      return clone(saved);
    }
-   if(name==='apply_complex_plan_default'){
+   if(name==='get_circle_plan_default'){
+     assertBrowser(['aa','bb'].includes(args.p_circle_id),'circle id required');
+     const allowed=identity===manager, inherited=args.p_circle_id==='aa'?saved.approved:null;
+     return args.p_manage?{...clone(circlePreset),canManage:allowed,inherits:inherited?.name}:
+       {canManage:allowed,approved:circlePreset.approved||inherited,
+        approvedRevision:circlePreset.approvedRevision||saved.approvedRevision,
+        scopeToken:circlePreset.approved?'circle:aa':'complex:a'};
+   }
+   if(name==='set_circle_plan_default'){
+     assertBrowser(identity===manager&&args.p_circle_id==='aa'&&args.p_expected_revision===circlePreset.revision,'circle edit scope and revision');
+     circlePreset.revision++;
+     if(args.p_action!=='disable')circlePreset.draft=clone(args.p_draft);
+     circlePreset.approved=args.p_action==='approve'?clone(args.p_draft):null;
+     circlePreset.approvedRevision=circlePreset.approved?circlePreset.revision:null;
+     return {...clone(circlePreset),canManage:true,inherits:saved.approved?.name};
+   }
+   if(name==='apply_circle_plan_default'){
+     assertBrowser(args.p_scope_token==='complex:a','activation checks the actual scope and revision');
      assertBrowser(identity==='teacher-a'&&args.p_student_id==='s-new'&&args.p_teacher_id==='t-a'&&((args.p_stage==='secondary'&&args.p_grade==='excellent')||(!saved.approved.boundaries&&args.p_stage===null&&args.p_grade===null)),'student scope');
      plans.push({id:'new',student_id:'s-new',circle_id:'aa',type:'memorization',status:'active',unit:'pages',daily_amount:1,name:'الحفظ',methodology_code:'custom',methodology_meta:{source:'complex_default',name:saved.approved.name}});
      return {ok:true};
@@ -89,7 +108,7 @@ const fixture=`
    await picker.selectOption('complex:b');
    await page.getByRole('heading',{name:'مجمع ب',exact:true}).waitFor();
    await page.getByRole('button',{name:'الخطة العامة للمجمع',exact:true}).click();
-   await page.locator('dialog[open]').getByText('مسودة غير مفعّلة',{exact:false}).waitFor();
+   await page.locator('dialog[open]').getByText('لا توجد افتراضية مفعّلة',{exact:false}).waitFor();
    assert.equal(await page.evaluate(()=>calls.filter(x=>x.name==='get_complex_plan_default').at(-1).args.p_complex_id),'b');
    await page.locator('dialog[open]').getByRole('button',{name:'إغلاق'}).click();
    await picker.selectOption('complex:a');
@@ -98,7 +117,7 @@ const fixture=`
    assert.equal(await page.evaluate(()=>localStorage.getItem('sanabil_outcome_selected_circle_v1:supervisor')),null);
    await page.getByRole('button',{name:'الخطة العامة للمجمع',exact:true}).click();
    const d=page.locator('dialog[open]');
-   await d.getByText('مسودة غير مفعّلة',{exact:false}).waitFor();
+   await d.getByText('لا توجد افتراضية مفعّلة',{exact:false}).waitFor();
    await d.getByText('مرجع المراجعة',{exact:true}).click();
    await d.getByText('جدول واحد للتوزيع',{exact:true}).waitFor();
    assert.equal(await d.locator('[name="secondary_excellentUnit"]').inputValue(),'pages');
@@ -136,21 +155,21 @@ const fixture=`
    await d.locator('[name="student"]').selectOption('s-new');
    await d.locator('[name="grade"]').selectOption('excellent');
    await d.getByRole('button',{name:'إنشاء بالخطة العامة'}).click();
-   await page.getByText('أُنشئت خطة الطالب وفق الافتراضية المعتمدة للمجمع.').waitFor();
+   await page.getByText('أُنشئت خطة الطالب وفق الافتراضية المعتمدة.').waitFor();
    assert.equal(await page.evaluate(()=>plans.length),4);
    assert.deepEqual(await page.evaluate(()=>plans.slice(0,3)),await page.evaluate(()=>old));
-   assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='apply_complex_plan_default').length),1);
+   assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='apply_circle_plan_default').length),1);
    await page.getByRole('button',{name:'إعداد خطة الطالب',exact:true}).click();
    await page.locator('dialog[open]').getByText('خطة طالب متكاملة',{exact:true}).waitFor();
    assert.equal(await page.locator('dialog[open] select[name="methodology"] option[value="custom"]').count(),1);
    assert.equal(await page.locator('dialog[open] select[name="methodology"] option[value="remedial"]').count(),1);
    await page.locator('dialog[open]').evaluate(d=>d.close());
    await page.evaluate(()=>testFirstOpen('s-new',false));
-   await page.getByText('فُعّلت خطة المجمع المعتمدة لهذا الطالب.',{exact:false}).waitFor();
+   await page.getByText('فُعّلت الخطة الافتراضية المعتمدة لهذا الطالب.',{exact:false}).waitFor();
    assert.equal(await page.getByText('خطة اختبار',{exact:true}).count(),1);
-   assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='apply_complex_plan_default').length),2);
+   assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='apply_circle_plan_default').length),2);
    await page.evaluate(()=>testFirstOpen('s-old',false));
-   assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='apply_complex_plan_default').length),2);
+   assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='apply_circle_plan_default').length),2);
    assert.deepEqual(await page.evaluate(()=>plans),await page.evaluate(()=>old));
    assert.deepEqual(errors,[]);
    console.log('Plan page Chromium: editable draft, staged approval, responsive controls, student activation, existing plan preservation and individual/remedial options passed.');
